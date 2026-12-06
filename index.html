@@ -1,0 +1,2061 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>City of Pleasant Ridge — FY27 Budget Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+  :root {
+    --navy: #0f2942;
+    --navy-light: #1a3d5c;
+    --accent: #2563eb;
+    --accent-soft: #eff6ff;
+    --bg: #f4f6f9;
+    --card: #ffffff;
+    --border: #e2e8f0;
+    --text: #1e293b;
+    --muted: #64748b;
+    --green: #059669;
+    --green-bg: #ecfdf5;
+    --amber: #d97706;
+    --amber-bg: #fffbeb;
+    --red: #dc2626;
+    --red-bg: #fef2f2;
+    --slate: #475569;
+    --slate-bg: #f1f5f9;
+    --teal: #0d9488;
+    --teal-bg: #f0fdfa;
+    --radius: 10px;
+    --shadow: 0 1px 3px rgba(15,41,66,0.06), 0 1px 2px rgba(15,41,66,0.04);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+    font-size: 14px;
+  }
+
+  /* Header */
+  header {
+    background: linear-gradient(135deg, var(--navy) 0%, var(--navy-light) 100%);
+    color: #fff;
+    padding: 18px 28px 0;
+    box-shadow: 0 2px 8px rgba(15,41,66,0.18);
+  }
+  .header-top {
+    max-width: 1440px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding-bottom: 16px;
+  }
+  .brand h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+  .brand .sub { font-size: 12.5px; color: #cbd5e1; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .pill-meta { background: rgba(255,255,255,0.15); padding: 2px 10px; border-radius: 99px; font-weight: 600; color: #f8fafc; }
+  .header-actions { display: flex; gap: 9px; flex-wrap: wrap; }
+  .btn {
+    border: none; cursor: pointer; border-radius: 7px; font-size: 13px; font-weight: 600;
+    padding: 8px 14px; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s;
+  }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-primary { background: #3b82f6; color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: #2563eb; }
+  .btn-success { background: #10b981; color: #fff; }
+  .btn-success:hover:not(:disabled) { background: #059669; }
+  .btn-ghost { background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.22); }
+  .btn-ghost:hover { background: rgba(255,255,255,0.2); }
+  .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+  .btn-outline:hover { background: #f8fafc; }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+  /* Tabs */
+  nav.tabs {
+    max-width: 1440px;
+    margin: 0 auto;
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+  }
+  .tab-btn {
+    background: transparent; border: none; color: #cbd5e1; cursor: pointer;
+    padding: 11px 18px; font-size: 13.5px; font-weight: 600;
+    border-bottom: 3px solid transparent; white-space: nowrap; transition: all 0.15s;
+  }
+  .tab-btn:hover { color: #fff; background: rgba(255,255,255,0.06); }
+  .tab-btn.active { color: #fff; border-bottom-color: #60a5fa; background: rgba(255,255,255,0.08); }
+  .hidden-el { display: none !important; }
+
+  /* Live Update Banner */
+  #liveBanner {
+    display: none;
+    background: #ecfdf5; border-bottom: 1px solid #a7f3d0; color: #065f46;
+    padding: 10px 28px; font-size: 13px;
+  }
+  #liveBanner .inner {
+    max-width: 1440px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+
+  /* Main Container */
+  main { max-width: 1440px; margin: 22px auto 60px; padding: 0 24px; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Grid & Cards */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+  .kpi-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 16px 18px; box-shadow: var(--shadow);
+  }
+  .kpi-label { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .kpi-val { font-size: 25px; font-weight: 700; color: var(--navy); margin: 5px 0 4px; letter-spacing: -0.02em; }
+  .kpi-sub { font-size: 12.2px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .kpi-bar { margin-top: 9px; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 20px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 18px 20px; box-shadow: var(--shadow); margin-bottom: 20px;
+  }
+  .card-header {
+    display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px;
+    margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+  }
+  .card-title { font-size: 15.5px; font-weight: 700; color: var(--navy); }
+  .card-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+  /* Pill Toggles */
+  .pill-group { display: inline-flex; background: #f1f5f9; border-radius: 7px; padding: 3px; gap: 2px; }
+  .pill-toggle {
+    border: none; background: transparent; color: var(--slate); font-size: 12px; font-weight: 600;
+    padding: 4px 10px; border-radius: 5px; cursor: pointer; transition: all 0.15s;
+  }
+  .pill-toggle.active { background: #fff; color: var(--navy); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+
+  /* Attention Banner */
+  .attention-banner {
+    background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #d97706;
+    border-radius: 8px; padding: 12px 16px; margin-bottom: 18px; font-size: 13px; color: #78350f;
+  }
+  .attention-banner.severe { background: #fef2f2; border-color: #fecaca; border-left-color: #dc2626; color: #7f1d1d; }
+  .attention-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .attn-chip {
+    background: #fff; border: 1px solid rgba(0,0,0,0.12); border-radius: 6px; padding: 4px 10px;
+    font-size: 12.2px; cursor: pointer; color: var(--text); font-weight: 600; transition: all 0.12s;
+  }
+  .attn-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Reserve Health Strip */
+  .reserve-strip {
+    background: linear-gradient(90deg, #f0fdfa 0%, #eff6ff 100%);
+    border: 1px solid #bae6fd; border-radius: var(--radius); padding: 14px 18px;
+    margin-bottom: 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+  }
+  .reserve-metrics { display: flex; flex-wrap: wrap; gap: 22px; }
+  .reserve-item .rl { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+  .reserve-item .rv { font-size: 17px; font-weight: 700; color: var(--navy); }
+
+  /* Pace Bar */
+  .pace-wrap { display: flex; align-items: center; gap: 8px; min-width: 145px; }
+  .pace-track {
+    position: relative; flex: 1; height: 9px; background: #e2e8f0; border-radius: 99px; overflow: visible;
+  }
+  .pace-fill { height: 100%; border-radius: 99px; transition: width 0.25s; }
+  .pace-marker {
+    position: absolute; top: -3px; bottom: -3px; width: 2.5px; background: #0f172a; border-radius: 2px;
+    z-index: 2;
+  }
+  .pace-pct { font-size: 12px; font-weight: 700; min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* Badges */
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600; white-space: nowrap;
+  }
+  .b-green { background: var(--green-bg); color: var(--green); }
+  .b-teal { background: var(--teal-bg); color: var(--teal); }
+  .b-amber { background: var(--amber-bg); color: var(--amber); }
+  .b-red { background: var(--red-bg); color: var(--red); }
+  .b-slate { background: var(--slate-bg); color: var(--slate); }
+  .b-blue { background: var(--accent-soft); color: var(--accent); }
+  .note-dot {
+    display: inline-block; margin-left: 5px; font-size: 12px; cursor: help; vertical-align: middle;
+  }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left; padding: 9px 10px; background: #f8fafc; color: var(--muted);
+    font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+    border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  th.sortable { cursor: pointer; user-select: none; }
+  th.sortable:hover { color: var(--navy); }
+  td {
+    padding: 8px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: middle;
+  }
+  tr.clickable { cursor: pointer; transition: background 0.1s; }
+  tr.clickable:hover { background: #f8fafc; }
+  tr.group-row td {
+    background: #f1f5f9; color: var(--navy); font-weight: 700; font-size: 11.5px;
+    text-transform: uppercase; letter-spacing: 0.05em; padding: 6px 10px; border-top: 1px solid #cbd5e1;
+  }
+  tr.subtotal-row td {
+    font-weight: 700; background: #f8fafc; border-top: 1.5px solid #cbd5e1; color: var(--navy);
+  }
+  tr.total-row td { font-weight: 700; background: #eff6ff; border-top: 2px solid #93c5fd; border-bottom: none; color: var(--navy); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .gl-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+  /* Filters */
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .filter-bar input, .filter-bar select {
+    padding: 7px 11px; border: 1px solid var(--border); border-radius: 7px; font-size: 13px; background: #fff; color: var(--text);
+  }
+  .filter-bar input { min-width: 240px; flex: 1; max-width: 340px; }
+
+  /* Charts */
+  .chart-box { position: relative; height: 310px; width: 100%; }
+  .chart-box-sm { position: relative; height: 245px; width: 100%; }
+  .chart-box-tall { position: relative; height: 390px; width: 100%; }
+
+  /* Legend & Callouts */
+  .legend-inline { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); align-items: center; }
+  .marker-sample { display: inline-block; width: 3px; height: 11px; background: #0f172a; margin-right: 4px; vertical-align: middle; }
+  .callout {
+    background: #eff6ff; border-left: 4px solid #2563eb; padding: 12px 16px; border-radius: 6px;
+    font-size: 13px; color: #1e3a8a; margin-bottom: 18px;
+  }
+  .cm-note-box {
+    background: #fefce8; border: 1px solid #fde047; border-left: 4px solid #ca8a04;
+    padding: 10px 14px; border-radius: 6px; font-size: 13px; color: #713f12; margin-bottom: 14px;
+  }
+
+  /* Modals */
+  .modal-backdrop {
+    display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.55);
+    z-index: 1000; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: #fff; border-radius: 12px; max-width: 820px; width: 100%;
+    max-height: 92vh; overflow-y: auto; box-shadow: 0 20px 45px rgba(15,23,42,0.28);
+    padding: 22px 26px;
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+  .modal-close {
+    background: #f1f5f9; border: none; border-radius: 6px; width: 30px; height: 30px;
+    font-size: 18px; cursor: pointer; color: var(--slate);
+  }
+  .modal-close:hover { background: #e2e8f0; }
+
+  /* Forms & Dropzone */
+  .dropzone {
+    border: 2px dashed #94a3b8; border-radius: 10px; padding: 30px 20px; text-align: center;
+    background: #f8fafc; cursor: pointer; transition: all 0.15s; margin: 12px 0;
+  }
+  .dropzone.dragover { border-color: #2563eb; background: #eff6ff; }
+  .dropzone p { margin-top: 6px; color: var(--muted); font-size: 13px; }
+  .form-group { margin-bottom: 11px; }
+  .form-group label { display: block; font-size: 12px; font-weight: 700; color: var(--navy); margin-bottom: 4px; }
+  .form-control {
+    width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
+    font-size: 13px; font-family: inherit; color: var(--text);
+  }
+  .export-box {
+    border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; background: #f8fafc;
+  }
+  .export-box h3 { font-size: 14px; color: var(--navy); margin-bottom: 6px; }
+  .pub-status-row {
+    display: flex; justify-content: space-between; align-items: center; padding: 6px 0;
+    border-bottom: 1px solid #e2e8f0; font-size: 12.5px;
+  }
+  .pub-status-row:last-child { border-bottom: none; }
+
+  @media (max-width: 1024px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .kpi-grid { grid-template-columns: 1fr; }
+    header { padding: 14px 16px 0; }
+    main { padding: 0 12px; }
+  }
+  @media print {
+    header .header-actions, nav.tabs, #liveBanner, .filter-bar, .pill-group { display: none !important; }
+    body { background: #fff; }
+    .card, .kpi-card { box-shadow: none; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-top">
+    <div class="brand">
+      <h1 id="hdrTitle">City of Pleasant Ridge — FY27 Budget Dashboard</h1>
+      <div class="sub">
+        <span id="hdrDate">As of December 4, 2026</span>
+        <span class="pill-meta" id="hdrElapsed">42.7% of Fiscal Year Elapsed</span>
+        <span id="hdrBaseline">Empirical 12-Month Seasonality (FY22–FY26)</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-primary admin-only" id="btnUploadExcel" onclick="openUploadModal()">⬆ Update BS&amp;A Excel</button>
+      <button class="btn btn-success admin-only" id="btnExportModal" onclick="openExportModal()">📦 Export / Publish All 3</button>
+      <button class="btn btn-ghost" onclick="window.print()">🖨 Print View</button>
+    </div>
+  </div>
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="overview">Commission Overview</button>
+    <button class="tab-btn" data-tab="police">Police (Dept 301 &amp; Fines)</button>
+    <button class="tab-btn" data-tab="recreation">Recreation &amp; Pool</button>
+    <button class="tab-btn" data-tab="explorer">All-Funds Explorer</button>
+    <button class="tab-btn" data-tab="methodology">Seasonality Guide</button>
+  </nav>
+</header>
+
+<div id="liveBanner">
+  <div class="inner">
+    <span id="liveBannerText">Unsaved changes in browser (Excel upload or City Manager notes).</span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn btn-success btn-sm" onclick="openExportModal()">📦 Export / Publish All 3 Dashboards</button>
+      <button class="btn btn-outline btn-sm" onclick="resetToEmbedded()">Reset Changes</button>
+    </div>
+  </div>
+</div>
+
+<main>
+  <!-- TAB 1: COMMISSION OVERVIEW -->
+  <section id="tab-overview" class="tab-panel active">
+    <div class="kpi-grid" id="overviewKpis"></div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">General Fund Department Pacing (Actual % vs. Expected %)</div>
+            <div class="card-sub">Expected % blends linear, empirical 12-month seasonal, and lump-sum lines (incl. contra offsets)</div>
+          </div>
+        </div>
+        <div class="chart-box-tall"><canvas id="chartGfDepts"></canvas></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Seasonality-Adjusted Watchlist</div>
+            <div class="card-sub">Click any row for 12-month curve, 5-year history, or to add a City Manager note</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="pill-group">
+              <button class="pill-toggle active" id="wlAllBtn" onclick="setWatchlistScope('all')">All 15 Funds</button>
+              <button class="pill-toggle" id="wlGfBtn" onclick="setWatchlistScope('gf')">GF &amp; Pool</button>
+            </div>
+            <span class="badge b-amber" id="watchlistCount">0 items</span>
+          </div>
+        </div>
+        <div class="table-wrap" style="max-height:390px;overflow-y:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Account</th>
+                <th class="num">Budget</th>
+                <th class="num">YTD</th>
+                <th>Actual vs. Exp</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="watchlistBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">All-Funds Financial Summary (15 Active Budgeted Funds)</div>
+          <div class="card-sub">Grouped by municipal fund category so SCAF endowment swings don't distort operating totals · Click any fund to explore</div>
+        </div>
+        <div class="legend-inline">
+          <span><span class="marker-sample"></span>Expected Pace Marker</span>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fund</th>
+              <th class="num">Beg. Fund Bal.</th>
+              <th class="num">Rev Budget</th>
+              <th class="num">Rev YTD</th>
+              <th>Rev Pace</th>
+              <th class="num">Exp Budget</th>
+              <th class="num">Exp YTD</th>
+              <th>Exp Pace</th>
+              <th class="num">Net YTD</th>
+            </tr>
+          </thead>
+          <tbody id="allFundsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: POLICE -->
+  <section id="tab-police" class="tab-panel">
+    <div id="policeAttentionBox"></div>
+    <div class="callout">
+      <strong>Controllable vs. Legacy Split:</strong> Retiree pension (<code>714.003</code>) and retiree healthcare (<code>712.003/004/006</code>) represent fixed city obligations. The cards below separate day-to-day operational spending from retiree legacy costs and track Municipal &amp; District Court Fines revenues.
+    </div>
+    <div class="kpi-grid" id="policeKpis"></div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Police-Related Revenues — Municipal &amp; District Court Fines</div>
+          <div class="card-sub">General Fund fine collections (click either row for 5-year history and 12-month pacing curve)</div>
+        </div>
+        <span class="badge b-teal" id="policeFinesBadge"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>GL Number</th>
+              <th>Description</th>
+              <th>Model</th>
+              <th class="num">FY26 Actual</th>
+              <th class="num">FY27 Budget</th>
+              <th class="num">FY27 YTD</th>
+              <th>Pace (Bar vs. Marker)</th>
+              <th class="num">Remaining to Bud</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="policeFinesBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Police Key Operational Lines — Actual vs. Expected Pace</div>
+            <div class="card-sub">Overtime uses empirical 12-month seasonal curve; wages &amp; fleet use linear pace</div>
+          </div>
+        </div>
+        <div class="chart-box"><canvas id="chartPoliceCats"></canvas></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Police Overtime &amp; Part-Time — 5-Year Trend (FY22–FY27)</div>
+            <div class="card-sub">Audited FY22–FY26 actuals vs. FY27 adopted budget &amp; YTD progress</div>
+          </div>
+        </div>
+        <div class="chart-box"><canvas id="chartPoliceHist"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Police Services (Dept 301) — Complete Expenditure Detail</div>
+          <div class="card-sub">Click any row to view full 5-year history, 12-month curve, and notes</div>
+        </div>
+        <div class="legend-inline">
+          <button class="btn btn-outline btn-sm" id="btnPoliceFilter" onclick="togglePoliceLegacy()">Hide Retiree Legacy Lines</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>GL Number</th>
+              <th>Description</th>
+              <th>Model</th>
+              <th class="num">FY26 Actual</th>
+              <th class="num">FY27 Budget</th>
+              <th class="num">FY27 YTD</th>
+              <th>Pace (Bar vs. Marker)</th>
+              <th class="num">Remaining</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="policeBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: RECREATION & POOL -->
+  <section id="tab-recreation" class="tab-panel">
+    <div id="recAttentionBox"></div>
+    <div class="callout">
+      <strong>Seasonality Context:</strong> Outdoor pool lifeguards (<code>251-759-704.000</code>, ~62% spent Jul–Sep and flat Oct–Apr) and summer camp supplies (<code>101-750-730.000</code>) are front-loaded, while Swim Team Fees (<code>251-000-636.300</code>) and Program Registrations (<code>101-000-653.000</code>) surge in spring. Every seasonal line is evaluated against Pleasant Ridge's empirical 12-month historical curve.
+    </div>
+    <div class="kpi-grid" id="recKpis"></div>
+
+    <div class="reserve-strip" id="poolReserveStrip"></div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Seasonality Spotlight — Actual YTD % vs. Empirical Seasonal Benchmark vs. Straight-Line</div>
+          <div class="card-sub">Shows why front-loaded summer spend or spring-weighted fee revenue is normal</div>
+        </div>
+      </div>
+      <div class="chart-box"><canvas id="chartRecSeasonal"></canvas></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Recreation &amp; Pool Revenues</div>
+            <div class="card-sub">General Fund Rec fees + Fund 251 Pool revenues (taxes &amp; fees)</div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Account</th>
+                <th>Model</th>
+                <th class="num">Budget</th>
+                <th class="num">YTD</th>
+                <th>Pace</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="recRevBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Pool / Fitness Facility (Fund 251) Expenditures</div>
+            <div class="card-sub" id="poolFbSub">Click any row for 5-year history &amp; 12-month seasonal curve</div>
+          </div>
+        </div>
+        <div class="table-wrap" style="max-height:420px;overflow-y:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Account</th>
+                <th>Model</th>
+                <th class="num">Budget</th>
+                <th class="num">YTD</th>
+                <th>Pace</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="poolExpBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">General Fund Recreation (Dept 750) Expenditures</div>
+          <div class="card-sub">Click any row for 5-year history, 12-month curve, and notes</div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>GL Number</th>
+              <th>Description</th>
+              <th>Model</th>
+              <th class="num">FY26 Actual</th>
+              <th class="num">FY27 Budget</th>
+              <th class="num">FY27 YTD</th>
+              <th>Pace (Bar vs. Marker)</th>
+              <th class="num">Remaining</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="recExpBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: ALL-FUNDS EXPLORER -->
+  <section id="tab-explorer" class="tab-panel">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">All-Funds Line-Item Explorer</div>
+          <div class="card-sub">Search, filter, sort, and click any GL account across all 15 active funds (all 418 lines include FY22–FY26 history)</div>
+        </div>
+        <span class="badge b-blue" id="explorerCount">0 lines</span>
+      </div>
+
+      <div class="filter-bar">
+        <input type="text" id="expSearch" placeholder="Search GL number, description, or notes..." oninput="renderExplorer()" />
+        <select id="expFund" onchange="renderExplorer()"><option value="ALL">All 15 Funds</option></select>
+        <select id="expType" onchange="renderExplorer()">
+          <option value="ALL">Revenues &amp; Expenditures</option>
+          <option value="rev">Revenues Only</option>
+          <option value="exp">Expenditures Only</option>
+        </select>
+        <select id="expMode" onchange="renderExplorer()">
+          <option value="ALL">All Pacing Models</option>
+          <option value="seasonal">Seasonal (12-Mo Empirical)</option>
+          <option value="linear">Linear (Steady)</option>
+          <option value="lump">Lump-Sum / Scheduled</option>
+        </select>
+        <select id="expStatus" onchange="renderExplorer()">
+          <option value="ALL">All Statuses</option>
+          <option value="alert">Alerts Only (Over / Off Pace / Behind)</option>
+          <option value="watch">Watch Only</option>
+          <option value="noted">Has City Manager Note</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="sortable" onclick="sortExplorer('gl')">GL Number ⇅</th>
+              <th class="sortable" onclick="sortExplorer('desc')">Description ⇅</th>
+              <th>Fund / Dept</th>
+              <th>Model</th>
+              <th class="num sortable" onclick="sortExplorer('fy26')">FY26 Act ⇅</th>
+              <th class="num sortable" onclick="sortExplorer('bud')">FY27 Bud ⇅</th>
+              <th class="num sortable" onclick="sortExplorer('ytd')">FY27 YTD ⇅</th>
+              <th class="sortable" onclick="sortExplorer('pct')">Pace (vs. Exp) ⇅</th>
+              <th class="num sortable" onclick="sortExplorer('varDol')">Pace Var $ ⇅</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="explorerBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 5: METHODOLOGY -->
+  <section id="tab-methodology" class="tab-panel">
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-title" style="margin-bottom:8px;">1. Linear (Steady) Lines</div>
+        <span class="badge b-blue" style="margin-bottom:10px;">Straight-Line % of Year</span>
+        <p style="color:var(--slate);font-size:13.5px;">
+          Used for recurring operational lines that accrue evenly across the July 1 – June 30 fiscal year: full-time wages, FICA, active medical insurance, monthly accounting/janitorial contracts, street lighting, and wholesale utility bills. Expected % equals the exact percentage of the fiscal year elapsed as of the report date.
+        </p>
+      </div>
+      <div class="card">
+        <div class="card-title" style="margin-bottom:8px;">2. Seasonal (12-Mo Empirical)</div>
+        <span class="badge b-teal" style="margin-bottom:10px;">Monthly Historical Curve</span>
+        <p style="color:var(--slate);font-size:13.5px;">
+          Used for lines with recurring intra-year cycles derived from Pleasant Ridge's actual monthly BS&amp;A history: summer property taxes (~86% by Dec), pool lifeguards (~62% Jul–Sep, flat Oct–Apr), swim team &amp; program fees (spring surge), Ferndale Fire &amp; DPW contracts, winter salt/plowing, leaf collection, and bi-monthly state revenue sharing.
+        </p>
+      </div>
+      <div class="card">
+        <div class="card-title" style="margin-bottom:8px;">3. Lump-Sum / Scheduled</div>
+        <span class="badge b-slate" style="margin-bottom:10px;">Remaining-Budget Tracker</span>
+        <p style="color:var(--slate);font-size:13.5px;">
+          Used for one-time, annual, or project-driven lines: July 1 interfund transfers and IT/Admin charges, semi-annual HSA funding, bond debt service, capital outlay, grants, audit/insurance bills, and dispatch contracts. These never trigger false mid-year pace alarms; they flag immediately if total spending exceeds budget.
+        </p>
+      </div>
+    </div>
+
+    <div class="card admin-only" id="adminWorkflowCard">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Monthly Refresh Workflow (3 Independent GitHub Pages Repos)</div>
+          <div class="card-sub">Update once from BS&amp;A Excel → export or 1-click publish all 3 standalone dashboards</div>
+        </div>
+      </div>
+      <ol style="padding-left:20px;color:var(--slate);line-height:1.85;">
+        <li>Export your standard <strong>Budget Report</strong> to Excel from BS&amp;A (any column order supported automatically).</li>
+        <li>Click <strong>⬆ Update BS&amp;A Excel</strong>, drop the file, confirm the detected report date &amp; columns, and click <strong>Apply Update</strong>.</li>
+        <li><em>Optional:</em> Click any flagged watchlist line to attach a 1-sentence <strong>City Manager Note</strong> explaining the variance—notes carry over into all 3 exported dashboards.</li>
+        <li>Click <strong>📦 Export / Publish All 3</strong> to either download a single <code>pleasant-ridge-dashboards-v2.zip</code> containing all three stripped, independent <code>index.html</code> files, <strong>or</strong> click <strong>🚀 Publish All 3 to GitHub Now</strong> to push all three repos in one click!</li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<!-- LINE DETAIL MODAL -->
+<div class="modal-backdrop" id="detailModal" onclick="if(event.target===this) closeDetailModal()">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <div class="gl-code" id="dmGl"></div>
+        <h2 id="dmTitle" style="font-size:18px;color:var(--navy);margin-top:2px;"></h2>
+        <div id="dmMeta" style="font-size:12.5px;color:var(--muted);margin-top:4px;"></div>
+      </div>
+      <button class="modal-close" onclick="closeDetailModal()">&times;</button>
+    </div>
+    <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:14px;" id="dmStats"></div>
+    <div id="dmCmNoteReadonly" class="cm-note-box hidden-el"></div>
+    <div id="dmCmNoteEditor" class="export-box admin-only" style="margin-bottom:14px;padding:10px 14px;">
+      <label style="font-size:12px;font-weight:700;color:var(--navy);display:block;margin-bottom:5px;">💬 City Manager Context Note (shown to Commissioners &amp; Dept Heads on export)</label>
+      <div style="display:flex;gap:8px;align-items:flex-start;">
+        <textarea id="dmNoteInput" class="form-control" rows="2" placeholder="Optional 1-sentence explanation for this line (e.g., one-time academy tuition, timing of vendor invoice)..."></textarea>
+        <button class="btn btn-primary btn-sm" style="white-space:nowrap;" onclick="saveCurrentLineNote()">Save Note</button>
+      </div>
+    </div>
+    <div id="dmNote" class="callout" style="margin-bottom:14px;"></div>
+    <div class="grid-2" style="margin-bottom:0;">
+      <div>
+        <div style="font-size:12.5px;font-weight:700;color:var(--navy);margin-bottom:6px;">12-Month Pacing Curve (Jul 1 → Jun 30)</div>
+        <div class="chart-box-sm"><canvas id="chartDetailCurve"></canvas></div>
+      </div>
+      <div>
+        <div style="font-size:12.5px;font-weight:700;color:var(--navy);margin-bottom:6px;">5-Year Audited History + FY27 (FY22–FY27)</div>
+        <div class="chart-box-sm"><canvas id="chartDetailHist"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- UPLOAD MODAL -->
+<div class="modal-backdrop" id="uploadModal" onclick="if(event.target===this) closeUploadModal()">
+  <div class="modal" style="max-width:600px;">
+    <div class="modal-head">
+      <div>
+        <h2 style="font-size:18px;color:var(--navy);">Update Dashboard from BS&amp;A Excel</h2>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:2px;">Runs 100% locally in your browser. Automatically matches fiscal-year columns in any BS&amp;A layout.</div>
+      </div>
+      <button class="modal-close" onclick="closeUploadModal()">&times;</button>
+    </div>
+    <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+      <div style="font-size:28px;">📊</div>
+      <div style="font-weight:700;color:var(--navy);margin-top:6px;">Drag &amp; drop your BS&amp;A Budget Report (.xlsx) here</div>
+      <p>or click to browse (e.g., <code>Budget Report 2027.01.15.xlsx</code>)</p>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none;" onchange="handleFileSelect(event)" />
+    </div>
+    <div id="uploadStatus" style="font-size:13px;color:var(--slate);margin-top:8px;"></div>
+    <div id="uploadPreview" class="export-box hidden-el" style="margin-top:12px;">
+      <h3>Confirm Parsed BS&amp;A Report</h3>
+      <div id="uploadPreviewDetails" style="font-size:12.5px;color:var(--slate);margin-bottom:10px;line-height:1.6;"></div>
+      <div class="form-group">
+        <label for="confirmReportDate">Report As-Of Date (used to calculate % of Fiscal Year Elapsed):</label>
+        <input type="date" id="confirmReportDate" class="form-control" style="max-width:220px;" />
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button class="btn btn-success" onclick="applyPendingUpload()">✓ Apply Update to Dashboard</button>
+        <button class="btn btn-outline" onclick="cancelPendingUpload()">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- EXPORT / PUBLISH ALL 3 MODAL -->
+<div class="modal-backdrop" id="exportModal" onclick="if(event.target===this) closeExportModal()">
+  <div class="modal" style="max-width:680px;">
+    <div class="modal-head">
+      <div>
+        <h2 style="font-size:18px;color:var(--navy);">Export or Publish All 3 Standalone Dashboards</h2>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:2px;">Each exported <code>index.html</code> is completely independent and stripped down to only its own department/fund data.</div>
+      </div>
+      <button class="modal-close" onclick="closeExportModal()">&times;</button>
+    </div>
+
+    <div class="export-box">
+      <h3>Option 1 — Download Files (Manual GitHub Upload)</h3>
+      <p style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
+        Downloads a single ZIP containing <code>commission/index.html</code>, <code>police/index.html</code>, and <code>recreation/index.html</code> (or grab individual files below).
+      </p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        <button class="btn btn-success" onclick="downloadAllZip()">⬇ Download All 3 (.zip)</button>
+        <button class="btn btn-outline btn-sm" onclick="downloadSingleView('full', 'commission-index.html')">Commission HTML</button>
+        <button class="btn btn-outline btn-sm" onclick="downloadSingleView('police', 'police-index.html')">Police HTML</button>
+        <button class="btn btn-outline btn-sm" onclick="downloadSingleView('recreation', 'recreation-index.html')">Recreation HTML</button>
+      </div>
+    </div>
+
+    <div class="export-box" style="margin-bottom:0;background:#fff;">
+      <h3>Option 2 — 🚀 1-Click Direct Publish to All 3 GitHub Repos</h3>
+      <p style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
+        Saves your repo names &amp; Personal Access Token <em>only in this browser's local storage</em> (never included in exported HTML files). One click pushes fresh <code>index.html</code> directly to all 3 GitHub Pages sites!
+      </p>
+      <div class="grid-2" style="gap:10px;margin-bottom:10px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label>GitHub Username</label>
+          <input type="text" id="ghOwner" class="form-control" value="jbreuckm-del" />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label>GitHub Token (Fine-Grained: Contents Read/Write)</label>
+          <input type="password" id="ghToken" class="form-control" placeholder="github_pat_..." />
+        </div>
+      </div>
+      <div class="grid-3" style="gap:10px;margin-bottom:12px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label>Commission Repo</label>
+          <input type="text" id="ghRepoFull" class="form-control" value="pleasant-ridge-budget" />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label>Police Repo</label>
+          <input type="text" id="ghRepoPolice" class="form-control" value="pleasant-ridge-police-budget" />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label>Recreation &amp; Pool Repo</label>
+          <input type="text" id="ghRepoRec" class="form-control" value="pleasant-ridge-rec-budget" />
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button class="btn btn-primary" id="btnPublishGh" onclick="publishAllToGitHub()">🚀 Publish All 3 to GitHub Now</button>
+        <button class="btn btn-outline btn-sm" onclick="saveGhSettings()">Save Settings Locally</button>
+        <button class="btn btn-outline btn-sm" onclick="clearGhToken()">Clear Token</button>
+      </div>
+      <div id="ghPublishStatus" style="margin-top:10px;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const LOCKED_VIEW = /*__VIEW_START__*/"police"/*__VIEW_END__*/;
+const INITIAL_DATA = /*__DATA_START__*/{"meta":{"city":"City of Pleasant Ridge","fiscalYear":"FY27","fyStart":"2026-07-01","fyEnd":"2027-06-30","reportDate":"2026-12-04","sourceFile":"Budget Report 2026.12.04.xlsx","baseline":"FY22\u2013FY26","version":"2.0"},"funds":{"101":{"name":"General Fund","beg_fb":3385623,"category":"General","group":"Operating & General"}},"curves":{"linear":{"mode":"linear","curve":[0,8.5,17.0,25.2,33.7,41.9,50.4,58.9,66.6,75.1,83.3,91.8,100.0],"note":"Steady year-round pace (linear % of fiscal year)"},"police_ot":{"mode":"seasonal","curve":[0,12,24,35,44,52,62,72,78,83,87,92,100],"note":"Higher summer/fall event & shift coverage (~52% by early Dec)"},"lump_hsa":{"mode":"lump","curve":[0,50,50,50,50,50,50,100,100,100,100,100,100],"note":"Funded 50% in July and 50% in January (flags immediately if annual budget exceeded)"},"lump_contract":{"mode":"lump","curve":[0,8,17,25,34,42,50,59,67,75,83,92,100],"note":"Periodic / annual contract billing (tracked against total annual budget)"},"lump_jul1":{"mode":"lump","curve":[0,100,100,100,100,100,100,100,100,100,100,100,100],"note":"Posted 100% on July 1 (interfund transfer / IT / Admin charge)"},"police_clean":{"mode":"lump","curve":[0,50,50,50,50,50,50,100,100,100,100,100,100],"note":"Paid in semi-annual contractual installments"},"lump_capital":{"mode":"lump","curve":[0,8,17,25,34,42,50,59,67,75,83,92,100],"note":"Project-driven capital outlay (tracked against total annual budget)"}},"seasonalityMap":{"101-000-656.000":"linear","101-000-657.000":"linear","101-301-702.000":"linear","101-301-703.000":"police_ot","101-301-704.000":"linear","101-301-705.000":"linear","101-301-711.000":"linear","101-301-712.000":"linear","101-301-712.001":"linear","101-301-712.002":"linear","101-301-712.003":"linear","101-301-712.004":"linear","101-301-712.005":"lump_hsa","101-301-712.006":"lump_hsa","101-301-713.000":"linear","101-301-714.000":"linear","101-301-714.003":"linear","101-301-714.500":"linear","101-301-715.000":"linear","101-301-716.000":"linear","101-301-718.000":"linear","101-301-718.100":"police_clean","101-301-718.200":"linear","101-301-720.000":"linear","101-301-720.500":"linear","101-301-724.000":"linear","101-301-727.000":"linear","101-301-731.000":"linear","101-301-751.000":"linear","101-301-803.000":"linear","101-301-809.000":"linear","101-301-809.200":"linear","101-301-809.911":"lump_contract","101-301-827.200":"lump_jul1","101-301-929.000":"linear","101-301-930.000":"linear","101-301-955.000":"linear","101-301-956.000":"linear","101-301-958.000":"linear","101-301-970.000":"lump_capital"},"lines":[{"gl":"101-000-656.000","desc":"Municipal Fines","fund":"101","fundName":"General Fund","dept":"000","deptName":"Revenues","type":"rev","fy26":68712,"bud":35000,"ytd":40329,"curveKey":"linear","hist":[85291,34891,67559,39505,68712]},{"gl":"101-000-657.000","desc":"District Court Fines","fund":"101","fundName":"General Fund","dept":"000","deptName":"Revenues","type":"rev","fy26":38845,"bud":30000,"ytd":23133,"curveKey":"linear","hist":[40816,25495,33253,43191,38845]},{"gl":"101-301-702.000","desc":"Administration Wages","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":117918,"bud":118779,"ytd":46353,"curveKey":"linear","hist":[87100,92294,108893,110848,117918]},{"gl":"101-301-703.000","desc":"Overtime","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":44998,"bud":36000,"ytd":16469,"curveKey":"police_ot","hist":[37899,61011,64198,60296,44998]},{"gl":"101-301-704.000","desc":"Part-Time Wages","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":23806,"bud":19000,"ytd":9418,"curveKey":"linear","hist":[9150,3948,28821,57600,23806]},{"gl":"101-301-705.000","desc":"Full Time Wages","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":509637,"bud":553605,"ytd":212982,"curveKey":"linear","hist":[401552,437535,424418,393046,509637]},{"gl":"101-301-711.000","desc":"Social Security & Medicare","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":43489,"bud":45488,"ytd":18000,"curveKey":"linear","hist":[29852,34731,38674,38736,43489]},{"gl":"101-301-712.000","desc":"Medical Insurance","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":101034,"bud":111250,"ytd":44483,"curveKey":"linear","hist":[85472,92499,67627,67600,101034]},{"gl":"101-301-712.001","desc":"Medical Insurance - Employee Cont.","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":-10436,"bud":-11125,"ytd":-4046,"curveKey":"linear","hist":[-7716,-7062,-6481,-5714,-10436]},{"gl":"101-301-712.002","desc":"Retirement - HCSP","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":16740,"bud":15970,"ytd":5540,"curveKey":"linear","hist":[9334,12801,13260,13765,16740]},{"gl":"101-301-712.003","desc":"Medical Insurance - Retirees","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":138472,"bud":130000,"ytd":51634,"curveKey":"linear","hist":[72607,74972,91866,132326,138472]},{"gl":"101-301-712.004","desc":"Medical Insurance - Retiree Cont.","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":-15431,"bud":-13000,"ytd":-22219,"curveKey":"linear","hist":[-9031,-7005,-7845,-11033,-15431]},{"gl":"101-301-712.005","desc":"Medical Insurance - HSA","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":13300,"bud":13300,"ytd":6650,"curveKey":"lump_hsa","hist":[12567,10400,13600,10767,13300]},{"gl":"101-301-712.006","desc":"Medical Insurance - HSA (Retirees)","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":13300,"bud":11400,"ytd":5700,"curveKey":"lump_hsa","hist":[5558,3050,6050,13300,13300]},{"gl":"101-301-713.000","desc":"Life Insurance","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":4911,"bud":3500,"ytd":2975,"curveKey":"linear","hist":[3809,3618,2910,3779,4911]},{"gl":"101-301-714.000","desc":"Retirement - DB (Active Employees)","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":54934,"bud":46300,"ytd":19443,"curveKey":"linear","hist":[93634,110261,80737,57118,54934]},{"gl":"101-301-714.003","desc":"Retirement - DB (Retirees)","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":239102,"bud":245000,"ytd":78583,"curveKey":"linear","hist":[272790,306411,335014,357977,239102]},{"gl":"101-301-714.500","desc":"Retirement - DC (Active Employees)","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":13838,"bud":12214,"ytd":5586,"curveKey":"linear","hist":[8624,10640,8231,11977,13838]},{"gl":"101-301-715.000","desc":"Worker's Compensation","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":13974,"bud":14500,"ytd":6996,"curveKey":"linear","hist":[10338,10885,10904,12012,13974]},{"gl":"101-301-716.000","desc":"Unemployment Compensation","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":103,"bud":100,"ytd":35,"curveKey":"linear","hist":[79,92,63,73,103]},{"gl":"101-301-718.000","desc":"Uniform Allowance","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":4379,"bud":7500,"ytd":1927,"curveKey":"linear","hist":[7075,7492,11169,8938,4379]},{"gl":"101-301-718.100","desc":"Uniform Cleaning Allowance","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":8625,"bud":8750,"ytd":5625,"curveKey":"police_clean","hist":[3900,4076,4200,8950,8625]},{"gl":"101-301-718.200","desc":"Firearm Allowance","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":1915,"bud":0,"ytd":0,"curveKey":"linear","hist":[0,0,0,0,1915]},{"gl":"101-301-720.000","desc":"Tuition, Training and Education","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":5573,"bud":2500,"ytd":6287,"curveKey":"linear","hist":[2477,2098,1710,3282,5573]},{"gl":"101-301-720.500","desc":"302 Training Funds","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":5396,"bud":650,"ytd":475,"curveKey":"linear","hist":[0,315,0,2158,5396]},{"gl":"101-301-724.000","desc":"Automobile Allowance","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":0,"bud":0,"ytd":1454,"curveKey":"linear","hist":[0,0,0,0,0]},{"gl":"101-301-727.000","desc":"Office Supplies","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":361,"bud":1250,"ytd":108,"curveKey":"linear","hist":[883,646,801,719,361]},{"gl":"101-301-731.000","desc":"Operating Supplies","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":16335,"bud":19000,"ytd":3821,"curveKey":"linear","hist":[18436,22388,16873,11426,16335]},{"gl":"101-301-751.000","desc":"Gas & Oil","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":9342,"bud":15000,"ytd":3876,"curveKey":"linear","hist":[25827,24035,22312,19199,9342]},{"gl":"101-301-803.000","desc":"Janitorial Contract","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":4591,"bud":3000,"ytd":1300,"curveKey":"linear","hist":[0,1399,2581,4717,4591]},{"gl":"101-301-809.000","desc":"Contractual Services","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":32207,"bud":20000,"ytd":9892,"curveKey":"linear","hist":[0,135,40076,22041,32207]},{"gl":"101-301-809.200","desc":"Clemis/LEIN Services","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":10259,"bud":12500,"ytd":2758,"curveKey":"linear","hist":[10854,9074,10170,9769,10259]},{"gl":"101-301-809.911","desc":"Dispatch Contract","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":39000,"bud":41350,"ytd":0,"curveKey":"lump_contract","hist":[39000,29250,48750,39000,39000]},{"gl":"101-301-827.200","desc":"Charges for Services - IT","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":9205,"bud":9000,"ytd":10285,"curveKey":"lump_jul1","hist":[5694,5882,6323,7268,9205]},{"gl":"101-301-929.000","desc":"Equipment Maintenance","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":3710,"bud":1250,"ytd":896,"curveKey":"linear","hist":[367,0,1379,4478,3710]},{"gl":"101-301-930.000","desc":"Vehicle Maintenance","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":13986,"bud":12500,"ytd":3822,"curveKey":"linear","hist":[10854,10431,14827,11413,13986]},{"gl":"101-301-955.000","desc":"Miscellaneous Expenses","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":421,"bud":3000,"ytd":486,"curveKey":"linear","hist":[51,1003,5242,4037,421]},{"gl":"101-301-956.000","desc":"Conferences and Workshops","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":2260,"bud":1500,"ytd":1297,"curveKey":"linear","hist":[1259,0,2843,2649,2260]},{"gl":"101-301-958.000","desc":"Memberships and Dues","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":500,"bud":500,"ytd":30,"curveKey":"linear","hist":[250,250,615,245,500]},{"gl":"101-301-970.000","desc":"Capital Outlay","fund":"101","fundName":"General Fund","dept":"301","deptName":"Police Services","type":"exp","fy26":6421,"bud":12785,"ytd":7042,"curveKey":"lump_capital","hist":[17721,34430,13340,16648,6421]}],"notes":{}}/*__DATA_END__*/;
+
+let PRISTINE_HTML = '';
+let DATA = JSON.parse(JSON.stringify(INITIAL_DATA));
+let HAS_UNSAVED = false;
+let HIDE_POLICE_LEGACY = false;
+let WATCHLIST_SCOPE = 'all';
+let EXPLORER_SORT = { key: 'gl', dir: 1 };
+let ACTIVE_DETAIL_GL = null;
+let PENDING_UPLOAD = null;
+const CHARTS = {};
+
+// True 13-point monthly empirical grid: Jul 1 -> Jun 30
+const CURVE_X = [0, 8.5, 17.0, 25.2, 33.7, 41.9, 50.4, 58.9, 66.6, 75.1, 83.3, 91.8, 100.0];
+const MONTH_TICKS = [
+  { v: 0, l: 'Jul 1' }, { v: 17.0, l: 'Aug' }, { v: 33.7, l: 'Oct' },
+  { v: 50.4, l: 'Dec' }, { v: 66.6, l: 'Feb' }, { v: 83.3, l: 'Apr' }, { v: 100, l: 'Jun 30' }
+];
+
+// Utility formatters
+const fmt$ = (n) => {
+  if (n === null || n === undefined || isNaN(n)) return '—';
+  const sign = n < 0 ? '-' : '';
+  return sign + '$' + Math.round(Math.abs(n)).toLocaleString('en-US');
+};
+const fmtSigned$ = (n) => (n > 0 ? '+' : '') + fmt$(n);
+const fmtPct = (n) => (n === null || n === undefined || !isFinite(n)) ? '—' : Math.round(n) + '%';
+const escHtml = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+function computeElapsedPct(reportDateStr, fyStartStr, fyEndStr) {
+  const d = new Date(reportDateStr + 'T12:00:00');
+  const s = new Date(fyStartStr + 'T12:00:00');
+  const e = new Date(fyEndStr + 'T12:00:00');
+  return Math.max(0, Math.min(100, ((d - s) / (e - s)) * 100));
+}
+
+function formatPrettyDate(iso) {
+  const d = new Date(iso + 'T12:00:00');
+  return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+}
+
+function interpolateCurve(curveArr, elapsedPct) {
+  if (!curveArr || !curveArr.length) return elapsedPct;
+  if (elapsedPct <= 0) return curveArr[0];
+  if (elapsedPct >= 100) return curveArr[curveArr.length - 1];
+  for (let i = 0; i < CURVE_X.length - 1; i++) {
+    if (elapsedPct >= CURVE_X[i] && elapsedPct <= CURVE_X[i + 1]) {
+      const t = (elapsedPct - CURVE_X[i]) / (CURVE_X[i + 1] - CURVE_X[i]);
+      return curveArr[i] + t * (curveArr[i + 1] - curveArr[i]);
+    }
+  }
+  return elapsedPct;
+}
+
+function evalLine(line, elapsedPct) {
+  const cinfo = DATA.curves[line.curveKey] || DATA.curves.linear;
+  const mode = cinfo.mode;
+  const expPct = mode === 'linear' ? elapsedPct : interpolateCurve(cinfo.curve, elapsedPct);
+  const bud = line.bud || 0;
+  const ytd = line.ytd || 0;
+  const actPct = bud !== 0 ? (ytd / bud) * 100 : null;
+  // Include negative contra accounts accurately in expected dollars!
+  const expDol = bud * (expPct / 100);
+  const varPct = (actPct !== null && bud > 0) ? (actPct - expPct) : null;
+  const varDol = ytd - expDol;
+  const rem = bud - ytd;
+  const cmNote = (DATA.notes && DATA.notes[line.gl]) || '';
+
+  let status = 'On Pace', statusClass = 'b-green', severity = 0;
+  if (bud === 0) {
+    if (line.type === 'exp' && ytd <= -500) {
+      // Employee/retiree contribution credit saving the City money (not an overrun!)
+      status = 'Contra Credit'; statusClass = 'b-slate'; severity = 0;
+    } else if (line.type === 'exp' && ytd >= 500) {
+      status = 'Unbudgeted'; statusClass = 'b-amber'; severity = 1;
+    } else if (line.type === 'rev' && Math.abs(ytd) >= 500) {
+      status = ytd > 0 ? 'Unbudgeted Rev' : 'Rev Adjustment';
+      statusClass = ytd > 0 ? 'b-teal' : 'b-amber';
+      severity = ytd > 0 ? 0 : 1;
+    } else {
+      status = 'Inactive'; statusClass = 'b-slate'; severity = 0;
+    }
+  } else if (bud < 0) {
+    status = 'Contra'; statusClass = 'b-slate'; severity = 0;
+  } else if (mode === 'lump') {
+    const isHsa = line.curveKey === 'lump_hsa';
+    if (line.type === 'exp' && ((isHsa && (ytd - bud) >= 100) || (ytd > bud * 1.01 && (ytd - bud) >= 500))) {
+      status = 'Over Budget'; statusClass = 'b-red'; severity = 2;
+    } else if (line.type === 'rev' && ytd >= bud * 1.10 && (ytd - bud) >= 1500) {
+      status = 'Ahead'; statusClass = 'b-teal'; severity = 0;
+    } else {
+      status = 'Scheduled'; statusClass = 'b-slate'; severity = 0;
+    }
+  } else if (line.type === 'exp') {
+    if (actPct > 100 && (ytd - bud) >= 500) {
+      status = 'Over Budget'; statusClass = 'b-red'; severity = 2;
+    } else if (varPct >= 12 && varDol >= 1500) {
+      status = 'Off Pace (High)'; statusClass = 'b-red'; severity = 2;
+    } else if (varPct >= 6 && varDol >= 750) {
+      status = 'Watch'; statusClass = 'b-amber'; severity = 1;
+    } else {
+      status = 'On Pace'; statusClass = 'b-green'; severity = 0;
+    }
+  } else {
+    if (varPct <= -12 && varDol <= -1500) {
+      status = 'Behind Pace'; statusClass = 'b-red'; severity = 2;
+    } else if (varPct <= -6 && varDol <= -750) {
+      status = 'Watch (Low)'; statusClass = 'b-amber'; severity = 1;
+    } else if (varPct >= 12 && varDol >= 1500) {
+      status = 'Ahead'; statusClass = 'b-teal'; severity = 0;
+    } else {
+      status = 'On Pace'; statusClass = 'b-green'; severity = 0;
+    }
+  }
+
+  return {
+    ...line, mode, note: cinfo.note, curve: cinfo.curve, cmNote,
+    expPct, actPct, expDol, varPct, varDol, rem, status, statusClass, severity
+  };
+}
+
+function modeBadge(mode) {
+  if (mode === 'seasonal') return '<span class="badge b-teal">Seasonal</span>';
+  if (mode === 'lump') return '<span class="badge b-slate">Lump-Sum</span>';
+  return '<span class="badge b-blue">Linear</span>';
+}
+
+function noteIcon(x) {
+  return x.cmNote ? `<span class="note-dot" title="City Manager Note: ${escHtml(x.cmNote)}">💬</span>` : '';
+}
+
+function paceBarHtml(actPct, expPct, type, mode, severity) {
+  if (actPct === null || !isFinite(actPct)) return '<span style="color:var(--muted)">—</span>';
+  const fillW = Math.max(0, Math.min(100, actPct));
+  const markL = Math.max(0, Math.min(100, expPct));
+  let color = '#059669';
+  if (mode === 'lump') color = severity === 2 ? '#dc2626' : '#64748b';
+  else if (severity === 2) color = '#dc2626';
+  else if (severity === 1) color = '#d97706';
+  else if (type === 'rev' && actPct - expPct >= 12) color = '#0d9488';
+
+  const markerHtml = mode === 'lump' ? '' : `<div class="pace-marker" style="left:${markL}%;" title="Expected: ${Math.round(expPct)}%"></div>`;
+  return `<div class="pace-wrap" title="Actual: ${Math.round(actPct)}% | Expected: ${Math.round(expPct)}%">
+    <div class="pace-track">
+      <div class="pace-fill" style="width:${fillW}%;background:${color};"></div>
+      ${markerHtml}
+    </div>
+    <span class="pace-pct" style="color:${color};">${Math.round(actPct)}%</span>
+  </div>`;
+}
+
+function destroyChart(id) {
+  if (CHARTS[id]) { CHARTS[id].destroy(); delete CHARTS[id]; }
+}
+
+function applyViewMode() {
+  const isFull = LOCKED_VIEW === 'full';
+  document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden-el', !isFull));
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    if (isFull) b.classList.remove('hidden-el');
+    else if (LOCKED_VIEW === 'police') b.classList.toggle('hidden-el', b.dataset.tab !== 'police' && b.dataset.tab !== 'methodology');
+    else if (LOCKED_VIEW === 'recreation') b.classList.toggle('hidden-el', b.dataset.tab !== 'recreation' && b.dataset.tab !== 'methodology');
+  });
+  if (LOCKED_VIEW === 'police') switchTab('police');
+  else if (LOCKED_VIEW === 'recreation') switchTab('recreation');
+}
+
+function aggregateExpected(items) {
+  const bud = items.reduce((s, x) => s + x.bud, 0);
+  const ytd = items.reduce((s, x) => s + x.ytd, 0);
+  // Properly includes contra budgets (bud < 0) in expected dollar sum
+  const expDol = items.reduce((s, x) => s + x.expDol, 0);
+  const actPct = bud > 0 ? (ytd / bud) * 100 : 0;
+  const expPct = bud > 0 ? (expDol / bud) * 100 : ELAPSED_PCT;
+  return { bud, ytd, expDol, actPct, expPct, paceVar: ytd - expDol };
+}
+
+let ENRICHED = [];
+let ELAPSED_PCT = 42.7;
+
+function renderAll() {
+  ELAPSED_PCT = computeElapsedPct(DATA.meta.reportDate, DATA.meta.fyStart, DATA.meta.fyEnd);
+  ENRICHED = DATA.lines.map(l => evalLine(l, ELAPSED_PCT));
+
+  let titleSuffix = 'Budget Dashboard';
+  if (LOCKED_VIEW === 'police') titleSuffix = 'Police Department Budget';
+  else if (LOCKED_VIEW === 'recreation') titleSuffix = 'Recreation & Pool Budget';
+
+  document.title = `${DATA.meta.city} — ${DATA.meta.fiscalYear} ${titleSuffix}`;
+  document.getElementById('hdrTitle').textContent = `${DATA.meta.city} — ${DATA.meta.fiscalYear} ${titleSuffix}`;
+  document.getElementById('hdrDate').textContent = `As of ${formatPrettyDate(DATA.meta.reportDate)}`;
+  document.getElementById('hdrElapsed').textContent = `${ELAPSED_PCT.toFixed(1)}% of Fiscal Year Elapsed`;
+  document.getElementById('hdrBaseline').textContent = `Empirical 12-Month Seasonality (${DATA.meta.baseline})`;
+  document.getElementById('liveBanner').style.display = (HAS_UNSAVED && LOCKED_VIEW === 'full') ? 'block' : 'none';
+
+  applyViewMode();
+  if (LOCKED_VIEW === 'full') {
+    populateFundFilter();
+    renderOverview();
+    renderExplorer();
+  }
+  if (LOCKED_VIEW === 'full' || LOCKED_VIEW === 'police') renderPolice();
+  if (LOCKED_VIEW === 'full' || LOCKED_VIEW === 'recreation') renderRecreation();
+}
+
+function setWatchlistScope(scope) {
+  WATCHLIST_SCOPE = scope;
+  document.getElementById('wlAllBtn').classList.toggle('active', scope === 'all');
+  document.getElementById('wlGfBtn').classList.toggle('active', scope === 'gf');
+  renderWatchlistTable();
+}
+
+function renderWatchlistTable() {
+  const watch = ENRICHED.filter(x => {
+    if (WATCHLIST_SCOPE === 'gf') return (x.fund === '101' || x.fund === '251') && x.severity >= 1;
+    // All 15 Funds: all severe alerts citywide + watch alerts in General/Pool
+    return x.severity >= 2 || ((x.fund === '101' || x.fund === '251') && x.severity >= 1);
+  }).sort((a, b) => b.severity - a.severity || Math.abs(b.varDol) - Math.abs(a.varDol));
+
+  document.getElementById('watchlistCount').textContent = `${watch.length} flagged`;
+  document.getElementById('watchlistBody').innerHTML = watch.length ? watch.map(x => `
+    <tr class="clickable" onclick="openDetailModal('${x.gl}')">
+      <td>
+        <div style="font-weight:600;">${escHtml(x.desc)}${noteIcon(x)}</div>
+        <div class="gl-code">${x.gl} · ${x.fund === '101' ? x.deptName : x.fundName}</div>
+      </td>
+      <td class="num">${fmt$(x.bud)}</td>
+      <td class="num">${fmt$(x.ytd)}</td>
+      <td>${paceBarHtml(x.actPct, x.expPct, x.type, x.mode, x.severity)}</td>
+      <td><span class="badge ${x.statusClass}">${x.status}</span></td>
+    </tr>
+  `).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">No material exceptions detected after seasonality adjustments.</td></tr>';
+}
+
+function renderOverview() {
+  const gfRev = aggregateExpected(ENRICHED.filter(x => x.fund === '101' && x.type === 'rev'));
+  const gfExp = aggregateExpected(ENRICHED.filter(x => x.fund === '101' && x.type === 'exp'));
+  const gfNet = gfRev.ytd - gfExp.ytd;
+  const gfBegFb = (DATA.funds['101'] && DATA.funds['101'].beg_fb) || 0;
+  const gfAdoptedEndFb = gfBegFb + (gfRev.bud - gfExp.bud);
+  const gfFbPct = gfExp.bud > 0 ? (gfAdoptedEndFb / gfExp.bud) * 100 : 0;
+  // Seasonality-adjusted net pace variance (Rev ahead minus Exp over)
+  const netPaceVar = gfRev.paceVar - gfExp.paceVar;
+
+  document.getElementById('overviewKpis').innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-label">General Fund Revenues</div>
+      <div class="kpi-val">${fmt$(gfRev.ytd)}</div>
+      <div class="kpi-sub"><span>Budget: ${fmt$(gfRev.bud)}</span><span>Exp: ${Math.round(gfRev.expPct)}% (${fmtSigned$(gfRev.paceVar)})</span></div>
+      <div class="kpi-bar">${paceBarHtml(gfRev.actPct, gfRev.expPct, 'rev', 'seasonal', gfRev.actPct < gfRev.expPct - 8 ? 1 : 0)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">General Fund Expenditures</div>
+      <div class="kpi-val">${fmt$(gfExp.ytd)}</div>
+      <div class="kpi-sub"><span>Budget: ${fmt$(gfExp.bud)}</span><span>Exp: ${Math.round(gfExp.expPct)}% (${fmtSigned$(gfExp.paceVar)})</span></div>
+      <div class="kpi-bar">${paceBarHtml(gfExp.actPct, gfExp.expPct, 'exp', 'seasonal', gfExp.actPct > gfExp.expPct + 6 ? 1 : 0)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">General Fund Net Position YTD</div>
+      <div class="kpi-val" style="color:${gfNet >= 0 ? 'var(--green)' : 'var(--red)'};">${fmt$(gfNet)}</div>
+      <div class="kpi-sub">
+        <span>Adopted Net: ${fmtSigned$(gfRev.bud - gfExp.bud)}</span>
+        <span class="badge ${netPaceVar >= 0 ? 'b-teal' : 'b-amber'}">Pace: ${fmtSigned$(netPaceVar)}</span>
+      </div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Adopted GF Ending Balance</div>
+      <div class="kpi-val">${fmt$(gfAdoptedEndFb)}</div>
+      <div class="kpi-sub"><span>Beg FB: ${fmt$(gfBegFb)}</span><span class="badge b-green">${gfFbPct.toFixed(1)}% of Exp</span></div>
+    </div>
+  `;
+
+  const deptMap = {};
+  ENRICHED.filter(x => x.fund === '101' && x.type === 'exp' && (x.bud !== 0 || x.ytd !== 0)).forEach(x => {
+    if (!deptMap[x.dept]) deptMap[x.dept] = { name: x.deptName, items: [] };
+    deptMap[x.dept].items.push(x);
+  });
+  const depts = Object.values(deptMap).map(d => ({ name: d.name, ...aggregateExpected(d.items) }))
+    .filter(d => d.bud > 0).sort((a, b) => b.bud - a.bud);
+
+  destroyChart('chartGfDepts');
+  CHARTS.chartGfDepts = new Chart(document.getElementById('chartGfDepts'), {
+    type: 'bar',
+    data: {
+      labels: depts.map(d => d.name),
+      datasets: [
+        { label: 'Actual YTD %', data: depts.map(d => +d.actPct.toFixed(1)), backgroundColor: '#2563eb', borderRadius: 4 },
+        { label: 'Expected % (Seasonality-Adj.)', data: depts.map(d => +d.expPct.toFixed(1)), backgroundColor: '#cbd5e1', borderRadius: 4 }
+      ]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'top' }, tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.raw}%` } } },
+      scales: { x: { max: 110, ticks: { callback: v => v + '%' } } }
+    }
+  });
+
+  renderWatchlistTable();
+
+  // Grouped All-Funds Summary Table
+  const GROUP_ORDER = [
+    'Operating & General',
+    'Streets & Capital',
+    'Special Revenue & Services',
+    'Debt Service',
+    'Enterprise Utility',
+    'Endowment & SCAF Reserves'
+  ];
+  const fundIds = Object.keys(DATA.funds).sort();
+  const byGroup = {};
+  fundIds.forEach(fid => {
+    const g = (DATA.funds[fid] && DATA.funds[fid].group) || 'Other';
+    if (!byGroup[g]) byGroup[g] = [];
+    byGroup[g].push(fid);
+  });
+
+  const rows = [];
+  let grand = { beg: 0, rb: 0, ry: 0, eb: 0, ey: 0 };
+  let opExEndow = { beg: 0, rb: 0, ry: 0, eb: 0, ey: 0 };
+
+  const orderedGroups = [...GROUP_ORDER.filter(g => byGroup[g]), ...Object.keys(byGroup).filter(g => !GROUP_ORDER.includes(g))];
+  orderedGroups.forEach(gName => {
+    rows.push(`<tr class="group-row"><td colspan="9">${gName}</td></tr>`);
+    let sub = { beg: 0, rb: 0, ry: 0, eb: 0, ey: 0 };
+    byGroup[gName].forEach(fid => {
+      const fmeta = DATA.funds[fid];
+      const rAgg = aggregateExpected(ENRICHED.filter(x => x.fund === fid && x.type === 'rev'));
+      const eAgg = aggregateExpected(ENRICHED.filter(x => x.fund === fid && x.type === 'exp'));
+      const net = rAgg.ytd - eAgg.ytd;
+      sub.beg += fmeta.beg_fb; sub.rb += rAgg.bud; sub.ry += rAgg.ytd; sub.eb += eAgg.bud; sub.ey += eAgg.ytd;
+      grand.beg += fmeta.beg_fb; grand.rb += rAgg.bud; grand.ry += rAgg.ytd; grand.eb += eAgg.bud; grand.ey += eAgg.ytd;
+      if (gName !== 'Endowment & SCAF Reserves') {
+        opExEndow.beg += fmeta.beg_fb; opExEndow.rb += rAgg.bud; opExEndow.ry += rAgg.ytd; opExEndow.eb += eAgg.bud; opExEndow.ey += eAgg.ytd;
+      }
+      rows.push(`<tr class="clickable" onclick="jumpToFund('${fid}')">
+        <td><strong>${fid}</strong> — ${escHtml(fmeta.name)}</td>
+        <td class="num">${fmt$(fmeta.beg_fb)}</td>
+        <td class="num">${fmt$(rAgg.bud)}</td>
+        <td class="num">${fmt$(rAgg.ytd)}</td>
+        <td>${rAgg.bud > 0 ? paceBarHtml(rAgg.actPct, rAgg.expPct, 'rev', 'seasonal', 0) : '—'}</td>
+        <td class="num">${fmt$(eAgg.bud)}</td>
+        <td class="num">${fmt$(eAgg.ytd)}</td>
+        <td>${eAgg.bud > 0 ? paceBarHtml(eAgg.actPct, eAgg.expPct, 'exp', 'seasonal', eAgg.actPct > eAgg.expPct + 12 ? 1 : 0) : '—'}</td>
+        <td class="num" style="font-weight:600;color:${net >= 0 ? 'var(--green)' : 'var(--red)'};">${fmt$(net)}</td>
+      </tr>`);
+    });
+    if (byGroup[gName].length > 1) {
+      rows.push(`<tr class="subtotal-row">
+        <td>Subtotal — ${gName}</td>
+        <td class="num">${fmt$(sub.beg)}</td>
+        <td class="num">${fmt$(sub.rb)}</td>
+        <td class="num">${fmt$(sub.ry)}</td>
+        <td class="num">${sub.rb > 0 ? Math.round(sub.ry/sub.rb*100)+'%' : '—'}</td>
+        <td class="num">${fmt$(sub.eb)}</td>
+        <td class="num">${fmt$(sub.ey)}</td>
+        <td class="num">${sub.eb > 0 ? Math.round(sub.ey/sub.eb*100)+'%' : '—'}</td>
+        <td class="num">${fmt$(sub.ry - sub.ey)}</td>
+      </tr>`);
+    }
+  });
+
+  rows.push(`<tr class="subtotal-row">
+    <td>CITY OPERATING, CAPITAL &amp; UTILITY TOTAL (Excl. SCAF Endowment)</td>
+    <td class="num">${fmt$(opExEndow.beg)}</td>
+    <td class="num">${fmt$(opExEndow.rb)}</td>
+    <td class="num">${fmt$(opExEndow.ry)}</td>
+    <td class="num">${opExEndow.rb > 0 ? Math.round(opExEndow.ry/opExEndow.rb*100)+'%' : '—'}</td>
+    <td class="num">${fmt$(opExEndow.eb)}</td>
+    <td class="num">${fmt$(opExEndow.ey)}</td>
+    <td class="num">${opExEndow.eb > 0 ? Math.round(opExEndow.ey/opExEndow.eb*100)+'%' : '—'}</td>
+    <td class="num">${fmt$(opExEndow.ry - opExEndow.ey)}</td>
+  </tr>`);
+  rows.push(`<tr class="total-row">
+    <td>ALL 15 ACTIVE FUNDS GRAND TOTAL</td>
+    <td class="num">${fmt$(grand.beg)}</td>
+    <td class="num">${fmt$(grand.rb)}</td>
+    <td class="num">${fmt$(grand.ry)}</td>
+    <td class="num">${grand.rb > 0 ? Math.round(grand.ry/grand.rb*100)+'%' : '—'}</td>
+    <td class="num">${fmt$(grand.eb)}</td>
+    <td class="num">${fmt$(grand.ey)}</td>
+    <td class="num">${grand.eb > 0 ? Math.round(grand.ey/grand.eb*100)+'%' : '—'}</td>
+    <td class="num">${fmt$(grand.ry - grand.ey)}</td>
+  </tr>`);
+  document.getElementById('allFundsBody').innerHTML = rows.join('');
+}
+
+function buildAttentionBanner(items, title) {
+  const flagged = items.filter(x => x.severity >= 1).sort((a, b) => b.severity - a.severity || Math.abs(b.varDol) - Math.abs(a.varDol));
+  if (!flagged.length) return '';
+  const hasSevere = flagged.some(x => x.severity >= 2);
+  return `<div class="attention-banner ${hasSevere ? 'severe' : ''}">
+    <strong>${hasSevere ? '⚠ Attention Needed' : '👀 Items to Watch'} — ${title} (${flagged.length}):</strong>
+    <div class="attention-chips">
+      ${flagged.map(x => `<span class="attn-chip" onclick="openDetailModal('${x.gl}')">
+        ${escHtml(x.desc)}: ${fmt$(x.ytd)} / ${fmt$(x.bud)} (${x.status})${noteIcon(x)}
+      </span>`).join('')}
+    </div>
+  </div>`;
+}
+
+const LEGACY_POLICE_OBJS = ['712.003', '712.004', '712.006', '714.003'];
+function isPoliceLegacy(gl) { return LEGACY_POLICE_OBJS.some(o => gl.endsWith(o)); }
+
+function togglePoliceLegacy() {
+  HIDE_POLICE_LEGACY = !HIDE_POLICE_LEGACY;
+  document.getElementById('btnPoliceFilter').textContent = HIDE_POLICE_LEGACY ? 'Show Retiree Legacy Lines' : 'Hide Retiree Legacy Lines';
+  renderPolice();
+}
+
+function renderPolice() {
+  const allP = ENRICHED.filter(x => x.fund === '101' && x.dept === '301');
+  const ctrlP = allP.filter(x => !isPoliceLegacy(x.gl));
+  const legP = allP.filter(x => isPoliceLegacy(x.gl));
+  const totAgg = aggregateExpected(allP);
+  const ctrlAgg = aggregateExpected(ctrlP);
+  const legAgg = aggregateExpected(legP);
+  const ot = allP.find(x => x.gl === '101-301-703.000') || { bud: 0, ytd: 0, actPct: 0, expPct: 52, severity: 0 };
+
+  const fineGls = ['101-000-656.000', '101-000-657.000'];
+  const fines = fineGls.map(g => ENRICHED.find(x => x.gl === g)).filter(Boolean);
+  const fineAgg = aggregateExpected(fines);
+
+  document.getElementById('policeAttentionBox').innerHTML = buildAttentionBanner([...allP, ...fines], 'Police Dept 301 & Fines');
+
+  document.getElementById('policeKpis').innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-label">Police Total (Dept 301)</div>
+      <div class="kpi-val">${fmt$(totAgg.ytd)}</div>
+      <div class="kpi-sub"><span>Budget: ${fmt$(totAgg.bud)}</span><span>Exp: ${Math.round(totAgg.expPct)}%</span></div>
+      <div class="kpi-bar">${paceBarHtml(totAgg.actPct, totAgg.expPct, 'exp', 'seasonal', totAgg.actPct > totAgg.expPct + 6 ? 1 : 0)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Controllable Operations</div>
+      <div class="kpi-val">${fmt$(ctrlAgg.ytd)}</div>
+      <div class="kpi-sub"><span>Budget: ${fmt$(ctrlAgg.bud)}</span><span>Exp: ${Math.round(ctrlAgg.expPct)}%</span></div>
+      <div class="kpi-bar">${paceBarHtml(ctrlAgg.actPct, ctrlAgg.expPct, 'exp', 'seasonal', ctrlAgg.actPct > ctrlAgg.expPct + 6 ? 1 : 0)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Overtime Burn Rate</div>
+      <div class="kpi-val">${fmt$(ot.ytd)}</div>
+      <div class="kpi-sub"><span>Budget: ${fmt$(ot.bud)}</span><span>Seasonal Exp: ${Math.round(ot.expPct)}%</span></div>
+      <div class="kpi-bar">${paceBarHtml(ot.actPct, ot.expPct, 'exp', 'seasonal', ot.severity)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Municipal &amp; Court Fines Rev</div>
+      <div class="kpi-val" style="color:var(--teal);">${fmt$(fineAgg.ytd)}</div>
+      <div class="kpi-sub"><span>Budget: ${fmt$(fineAgg.bud)}</span><span>Exp: ${Math.round(fineAgg.expPct)}%</span></div>
+      <div class="kpi-bar">${paceBarHtml(fineAgg.actPct, fineAgg.expPct, 'rev', 'linear', fineAgg.actPct < fineAgg.expPct - 12 ? 2 : 0)}</div>
+    </div>
+  `;
+
+  document.getElementById('policeFinesBadge').textContent = `${Math.round(fineAgg.actPct)}% of Annual Budget Collected`;
+  document.getElementById('policeFinesBody').innerHTML = fines.map(x => `
+    <tr class="clickable" onclick="openDetailModal('${x.gl}')">
+      <td class="gl-code">${x.gl}</td>
+      <td style="font-weight:600;">${escHtml(x.desc)}${noteIcon(x)}</td>
+      <td>${modeBadge(x.mode)}</td>
+      <td class="num">${fmt$(x.fy26)}</td>
+      <td class="num">${fmt$(x.bud)}</td>
+      <td class="num">${fmt$(x.ytd)}</td>
+      <td>${paceBarHtml(x.actPct, x.expPct, x.type, x.mode, x.severity)}</td>
+      <td class="num">${fmt$(x.rem)}</td>
+      <td><span class="badge ${x.statusClass}">${x.status}</span></td>
+    </tr>
+  `).join('') + `<tr class="total-row">
+    <td colspan="3">TOTAL MUNICIPAL &amp; DISTRICT COURT FINES</td>
+    <td class="num">${fmt$(fines.reduce((s,x)=>s+x.fy26,0))}</td>
+    <td class="num">${fmt$(fineAgg.bud)}</td>
+    <td class="num">${fmt$(fineAgg.ytd)}</td>
+    <td>${paceBarHtml(fineAgg.actPct, fineAgg.expPct, 'rev', 'linear', 0)}</td>
+    <td class="num">${fmt$(fineAgg.bud - fineAgg.ytd)}</td>
+    <td></td>
+  </tr>`;
+
+  const keyGls = ['101-301-705.000','101-301-702.000','101-301-703.000','101-301-704.000','101-301-731.000','101-301-751.000','101-301-809.000','101-301-930.000'];
+  const keyItems = keyGls.map(g => allP.find(x => x.gl === g)).filter(Boolean);
+  destroyChart('chartPoliceCats');
+  CHARTS.chartPoliceCats = new Chart(document.getElementById('chartPoliceCats'), {
+    type: 'bar',
+    data: {
+      labels: keyItems.map(x => x.desc),
+      datasets: [
+        { label: 'Actual YTD %', data: keyItems.map(x => +(x.actPct || 0).toFixed(1)), backgroundColor: '#1d4ed8', borderRadius: 4 },
+        { label: 'Expected %', data: keyItems.map(x => +x.expPct.toFixed(1)), backgroundColor: '#cbd5e1', borderRadius: 4 }
+      ]
+    },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { max: 100, ticks: { callback: v => v + '%' } } } }
+  });
+
+  const pt = allP.find(x => x.gl === '101-301-704.000');
+  destroyChart('chartPoliceHist');
+  CHARTS.chartPoliceHist = new Chart(document.getElementById('chartPoliceHist'), {
+    type: 'bar',
+    data: {
+      labels: ['FY22', 'FY23', 'FY24', 'FY25', 'FY26', 'FY27 Bud', 'FY27 YTD'],
+      datasets: [
+        { label: 'Overtime (703.000)', data: [...(ot.hist || [0,0,0,0,0]), ot.bud, ot.ytd], backgroundColor: '#f59e0b', borderRadius: 4 },
+        { label: 'Part-Time (704.000)', data: [...(pt && pt.hist ? pt.hist : [0,0,0,0,0]), pt ? pt.bud : 0, pt ? pt.ytd : 0], backgroundColor: '#3b82f6', borderRadius: 4 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { ticks: { callback: v => '$' + (v/1000) + 'k' } } } }
+  });
+
+  const shown = HIDE_POLICE_LEGACY ? ctrlP : allP;
+  const shownAgg = aggregateExpected(shown);
+  document.getElementById('policeBody').innerHTML = shown.map(x => `
+    <tr class="clickable" onclick="openDetailModal('${x.gl}')">
+      <td class="gl-code">${x.gl}</td>
+      <td>${escHtml(x.desc)}${noteIcon(x)} ${isPoliceLegacy(x.gl) ? '<span class="badge b-slate" style="margin-left:4px;">Legacy</span>' : ''}</td>
+      <td>${modeBadge(x.mode)}</td>
+      <td class="num">${fmt$(x.fy26)}</td>
+      <td class="num">${fmt$(x.bud)}</td>
+      <td class="num">${fmt$(x.ytd)}</td>
+      <td>${paceBarHtml(x.actPct, x.expPct, x.type, x.mode, x.severity)}</td>
+      <td class="num">${fmt$(x.rem)}</td>
+      <td><span class="badge ${x.statusClass}">${x.status}</span></td>
+    </tr>
+  `).join('') + `<tr class="total-row">
+    <td colspan="3">TOTAL (${HIDE_POLICE_LEGACY ? 'CONTROLLABLE ONLY' : 'ALL POLICE SERVICES'}) · Retiree Legacy: ${fmt$(legAgg.ytd)} / ${fmt$(legAgg.bud)}</td>
+    <td class="num">${fmt$(shown.reduce((s,x)=>s+x.fy26,0))}</td>
+    <td class="num">${fmt$(shownAgg.bud)}</td>
+    <td class="num">${fmt$(shownAgg.ytd)}</td>
+    <td>${paceBarHtml(shownAgg.actPct, shownAgg.expPct, 'exp', 'seasonal', 0)}</td>
+    <td class="num">${fmt$(shownAgg.bud - shownAgg.ytd)}</td>
+    <td></td>
+  </tr>`;
+}
+
+function renderRecreation() {
+  const gfRecExp = ENRICHED.filter(x => x.fund === '101' && x.dept === '750');
+  const poolExp = ENRICHED.filter(x => x.fund === '251' && x.type === 'exp');
+  const poolRev = ENRICHED.filter(x => x.fund === '251' && x.type === 'rev');
+  const gfRecRevGls = ['101-000-653.000', '101-000-651.208', '101-000-667.000'];
+  const recRevAll = [...ENRICHED.filter(x => gfRecRevGls.includes(x.gl)), ...poolRev];
+
+  const gfRecAgg = aggregateExpected(gfRecExp);
+  const poolExpAgg = aggregateExpected(poolExp);
+  const poolRevAgg = aggregateExpected(poolRev);
+  const poolBegFb = (DATA.funds['251'] && DATA.funds['251'].beg_fb) || 0;
+  const poolAdoptedNet = poolRevAgg.bud - poolExpAgg.bud;
+  const poolAdoptedEndFb = poolBegFb + poolAdoptedNet;
+  const poolReservePct = poolExpAgg.bud > 0 ? (poolAdoptedEndFb / poolExpAgg.bud) * 100 : 0;
+
+  const combExpBud = gfRecAgg.bud + poolExpAgg.bud;
+  const combExpYtd = gfRecAgg.ytd + poolExpAgg.ytd;
+  const combExpPct = combExpBud > 0 ? (combExpYtd / combExpBud) * 100 : 0;
+  const combExpBench = combExpBud > 0 ? ((gfRecAgg.expDol + poolExpAgg.expDol) / combExpBud) * 100 : ELAPSED_PCT;
+
+  const feeRevs = recRevAll.filter(x => !x.gl.endsWith('408.000'));
+  const feeAgg = aggregateExpected(feeRevs);
+
+  document.getElementById('recAttentionBox').innerHTML = buildAttentionBanner([...gfRecExp, ...poolExp, ...recRevAll], 'Recreation (101-750) & Pool (251)');
+
+  document.getElementById('poolReserveStrip').innerHTML = `
+    <div>
+      <div style="font-size:13.5px;font-weight:700;color:var(--navy);">🏊 Pool / Fitness Facility (Fund 251) Reserve Health</div>
+      <div style="font-size:12px;color:var(--muted);">Dedicated Pool Operating Millage Fund · Tracked separately from General Fund</div>
+    </div>
+    <div class="reserve-metrics">
+      <div class="reserve-item"><div class="rl">Beg. Fund Bal.</div><div class="rv">${fmt$(poolBegFb)}</div></div>
+      <div class="reserve-item"><div class="rl">YTD Net Cash</div><div class="rv" style="color:${(poolRevAgg.ytd - poolExpAgg.ytd)>=0?'var(--green)':'var(--red)'};">${fmtSigned$(poolRevAgg.ytd - poolExpAgg.ytd)}</div></div>
+      <div class="reserve-item"><div class="rl">Adopted Net</div><div class="rv">${fmtSigned$(poolAdoptedNet)}</div></div>
+      <div class="reserve-item"><div class="rl">Adopted End Bal.</div><div class="rv">${fmt$(poolAdoptedEndFb)} <span class="badge b-teal" style="vertical-align:middle;">${poolReservePct.toFixed(1)}% of Exp</span></div></div>
+    </div>
+  `;
+
+  document.getElementById('poolFbSub').textContent = `Fund 251 Beg. Balance: ${fmt$(poolBegFb)} · Net YTD: ${fmtSigned$(poolRevAgg.ytd - poolExpAgg.ytd)} · Click any row for detail`;
+
+  document.getElementById('recKpis').innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-label">Combined Rec + Pool Exp</div>
+      <div class="kpi-val">${fmt$(combExpYtd)}</div>
+      <div class="kpi-sub"><span>Budget: ${fmt$(combExpBud)}</span><span>Seasonal Exp: ${Math.round(combExpBench)}%</span></div>
+      <div class="kpi-bar">${paceBarHtml(combExpPct, combExpBench, 'exp', 'seasonal', combExpPct > combExpBench + 6 ? 1 : 0)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">GF Recreation (Dept 750)</div>
+      <div class="kpi-val">${fmt$(gfRecAgg.ytd)}</div>
+      <div class="kpi-sub"><span>Budget: ${fmt$(gfRecAgg.bud)}</span><span>Exp: ${Math.round(gfRecAgg.expPct)}%</span></div>
+      <div class="kpi-bar">${paceBarHtml(gfRecAgg.actPct, gfRecAgg.expPct, 'exp', 'seasonal', gfRecAgg.actPct > gfRecAgg.expPct + 6 ? 1 : 0)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Pool Fund (251) Expenses</div>
+      <div class="kpi-val">${fmt$(poolExpAgg.ytd)}</div>
+      <div class="kpi-sub"><span>Budget: ${fmt$(poolExpAgg.bud)}</span><span>Exp: ${Math.round(poolExpAgg.expPct)}%</span></div>
+      <div class="kpi-bar">${paceBarHtml(poolExpAgg.actPct, poolExpAgg.expPct, 'exp', 'seasonal', poolExpAgg.actPct > poolExpAgg.expPct + 6 ? 1 : 0)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Program &amp; Pool Fee Revenues</div>
+      <div class="kpi-val">${fmt$(feeAgg.ytd)}</div>
+      <div class="kpi-sub"><span>Budget: ${fmt$(feeAgg.bud)}</span><span>Seasonal Exp: ${Math.round(feeAgg.expPct)}%</span></div>
+      <div class="kpi-bar">${paceBarHtml(feeAgg.actPct, feeAgg.expPct, 'rev', 'seasonal', feeAgg.actPct < feeAgg.expPct - 10 ? 1 : 0)}</div>
+    </div>
+  `;
+
+  const spotGls = [
+    '251-759-704.000', '101-750-934.000', '101-750-730.000', '101-750-704.000',
+    '251-759-880.200', '101-000-653.000', '251-000-636.300'
+  ];
+  const spotItems = spotGls.map(g => ENRICHED.find(x => x.gl === g)).filter(Boolean);
+  destroyChart('chartRecSeasonal');
+  CHARTS.chartRecSeasonal = new Chart(document.getElementById('chartRecSeasonal'), {
+    type: 'bar',
+    data: {
+      labels: spotItems.map(x => `${x.fund === '251' ? 'Pool: ' : 'Rec: '}${x.desc}`),
+      datasets: [
+        { label: 'Actual FY27 YTD %', data: spotItems.map(x => +(x.actPct || 0).toFixed(1)), backgroundColor: '#0d9488', borderRadius: 4 },
+        { label: 'Empirical Seasonal Benchmark %', data: spotItems.map(x => +x.expPct.toFixed(1)), backgroundColor: '#1e293b', borderRadius: 4 },
+        { label: `Straight-Line (${ELAPSED_PCT.toFixed(0)}%)`, data: spotItems.map(() => +ELAPSED_PCT.toFixed(1)), backgroundColor: '#cbd5e1', borderRadius: 4 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { max: 100, ticks: { callback: v => v + '%' } } } }
+  });
+
+  document.getElementById('recRevBody').innerHTML = recRevAll.map(x => `
+    <tr class="clickable" onclick="openDetailModal('${x.gl}')">
+      <td><div style="font-weight:600;">${escHtml(x.desc)}${noteIcon(x)}</div><div class="gl-code">${x.gl}</div></td>
+      <td>${modeBadge(x.mode)}</td>
+      <td class="num">${fmt$(x.bud)}</td>
+      <td class="num">${fmt$(x.ytd)}</td>
+      <td>${paceBarHtml(x.actPct, x.expPct, x.type, x.mode, x.severity)}</td>
+      <td><span class="badge ${x.statusClass}">${x.status}</span></td>
+    </tr>
+  `).join('');
+
+  document.getElementById('poolExpBody').innerHTML = poolExp.map(x => `
+    <tr class="clickable" onclick="openDetailModal('${x.gl}')">
+      <td><div style="font-weight:600;">${escHtml(x.desc)}${noteIcon(x)}</div><div class="gl-code">${x.gl}</div></td>
+      <td>${modeBadge(x.mode)}</td>
+      <td class="num">${fmt$(x.bud)}</td>
+      <td class="num">${fmt$(x.ytd)}</td>
+      <td>${paceBarHtml(x.actPct, x.expPct, x.type, x.mode, x.severity)}</td>
+      <td><span class="badge ${x.statusClass}">${x.status}</span></td>
+    </tr>
+  `).join('') + `<tr class="total-row">
+    <td colspan="2">TOTAL POOL FUND (251)</td>
+    <td class="num">${fmt$(poolExpAgg.bud)}</td>
+    <td class="num">${fmt$(poolExpAgg.ytd)}</td>
+    <td>${paceBarHtml(poolExpAgg.actPct, poolExpAgg.expPct, 'exp', 'seasonal', 0)}</td>
+    <td></td>
+  </tr>`;
+
+  document.getElementById('recExpBody').innerHTML = gfRecExp.map(x => `
+    <tr class="clickable" onclick="openDetailModal('${x.gl}')">
+      <td class="gl-code">${x.gl}</td>
+      <td>${escHtml(x.desc)}${noteIcon(x)}</td>
+      <td>${modeBadge(x.mode)}</td>
+      <td class="num">${fmt$(x.fy26)}</td>
+      <td class="num">${fmt$(x.bud)}</td>
+      <td class="num">${fmt$(x.ytd)}</td>
+      <td>${paceBarHtml(x.actPct, x.expPct, x.type, x.mode, x.severity)}</td>
+      <td class="num">${fmt$(x.rem)}</td>
+      <td><span class="badge ${x.statusClass}">${x.status}</span></td>
+    </tr>
+  `).join('') + `<tr class="total-row">
+    <td colspan="3">TOTAL RECREATION (DEPT 750)</td>
+    <td class="num">${fmt$(gfRecExp.reduce((s,x)=>s+x.fy26,0))}</td>
+    <td class="num">${fmt$(gfRecAgg.bud)}</td>
+    <td class="num">${fmt$(gfRecAgg.ytd)}</td>
+    <td>${paceBarHtml(gfRecAgg.actPct, gfRecAgg.expPct, 'exp', 'seasonal', 0)}</td>
+    <td class="num">${fmt$(gfRecAgg.bud - gfRecAgg.ytd)}</td>
+    <td></td>
+  </tr>`;
+}
+
+function populateFundFilter() {
+  const sel = document.getElementById('expFund');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="ALL">All 15 Funds</option>' +
+    Object.keys(DATA.funds).sort().map(f => `<option value="${f}">${f} — ${escHtml(DATA.funds[f].name)}</option>`).join('');
+  if (cur && (cur === 'ALL' || DATA.funds[cur])) sel.value = cur;
+}
+
+function jumpToFund(fid) {
+  document.getElementById('expFund').value = fid;
+  switchTab('explorer');
+  renderExplorer();
+}
+
+function sortExplorer(key) {
+  if (EXPLORER_SORT.key === key) EXPLORER_SORT.dir *= -1;
+  else { EXPLORER_SORT.key = key; EXPLORER_SORT.dir = (key === 'gl' || key === 'desc') ? 1 : -1; }
+  renderExplorer();
+}
+
+function renderExplorer() {
+  const q = document.getElementById('expSearch').value.trim().toLowerCase();
+  const f = document.getElementById('expFund').value;
+  const t = document.getElementById('expType').value;
+  const m = document.getElementById('expMode').value;
+  const st = document.getElementById('expStatus').value;
+
+  let list = ENRICHED.filter(x => {
+    if (f !== 'ALL' && x.fund !== f) return false;
+    if (t !== 'ALL' && x.type !== t) return false;
+    if (m !== 'ALL' && x.mode !== m) return false;
+    if (st === 'alert' && x.severity < 2) return false;
+    if (st === 'watch' && x.severity !== 1) return false;
+    if (st === 'noted' && !x.cmNote) return false;
+    if (q && !(x.gl.toLowerCase().includes(q) || x.desc.toLowerCase().includes(q) || x.deptName.toLowerCase().includes(q) || x.cmNote.toLowerCase().includes(q))) return false;
+    return true;
+  });
+
+  const k = EXPLORER_SORT.key, d = EXPLORER_SORT.dir;
+  list.sort((a, b) => {
+    if (k === 'gl') return a.gl.localeCompare(b.gl) * d;
+    if (k === 'desc') return a.desc.localeCompare(b.desc) * d;
+    if (k === 'pct') return ((a.actPct ?? -999) - (b.actPct ?? -999)) * d;
+    return ((a[k] ?? 0) - (b[k] ?? 0)) * d;
+  });
+
+  document.getElementById('explorerCount').textContent = `${list.length} lines`;
+  document.getElementById('explorerBody').innerHTML = list.map(x => `
+    <tr class="clickable" onclick="openDetailModal('${x.gl}')">
+      <td class="gl-code">${x.gl}</td>
+      <td style="font-weight:500;">${escHtml(x.desc)}${noteIcon(x)}</td>
+      <td><span class="gl-code">${x.fund}</span> ${escHtml(x.deptName)}</td>
+      <td>${modeBadge(x.mode)}</td>
+      <td class="num">${fmt$(x.fy26)}</td>
+      <td class="num">${fmt$(x.bud)}</td>
+      <td class="num">${fmt$(x.ytd)}</td>
+      <td>${paceBarHtml(x.actPct, x.expPct, x.type, x.mode, x.severity)}</td>
+      <td class="num" style="color:${x.mode==='lump' ? 'var(--muted)' : (x.type==='exp' ? (x.varDol>0?'var(--red)':'var(--green)') : (x.varDol<0?'var(--red)':'var(--green)'))};">
+        ${x.mode === 'lump' ? '—' : fmtSigned$(x.varDol)}
+      </td>
+      <td><span class="badge ${x.statusClass}">${x.status}</span></td>
+    </tr>
+  `).join('');
+}
+
+// Detail Modal with Exact Continuous 12-Month Curve & Persistent City Manager Notes
+function openDetailModal(gl) {
+  const x = ENRICHED.find(i => i.gl === gl);
+  if (!x) return;
+  ACTIVE_DETAIL_GL = gl;
+
+  document.getElementById('dmGl').textContent = `${x.gl} · Fund ${x.fund} (${x.fundName}) · ${x.deptName}`;
+  document.getElementById('dmTitle').textContent = x.desc;
+  document.getElementById('dmMeta').innerHTML = `${modeBadge(x.mode)} &nbsp; <span class="badge ${x.statusClass}">${x.status}</span>`;
+  document.getElementById('dmNote').innerHTML = `<strong>Pacing Model (${x.mode.toUpperCase()}):</strong> ${escHtml(x.note)}`;
+  document.getElementById('dmStats').innerHTML = `
+    <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">FY27 Budget</div><div class="kpi-val" style="font-size:19px;">${fmt$(x.bud)}</div></div>
+    <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">FY27 YTD</div><div class="kpi-val" style="font-size:19px;">${fmt$(x.ytd)}</div></div>
+    <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Actual vs. Exp</div><div class="kpi-val" style="font-size:19px;">${fmtPct(x.actPct)} <span style="font-size:13px;color:var(--muted);">/ ${Math.round(x.expPct)}%</span></div></div>
+    <div class="kpi-card" style="padding:10px 12px;"><div class="kpi-label">Remaining</div><div class="kpi-val" style="font-size:19px;">${fmt$(x.rem)}</div></div>
+  `;
+
+  const roBox = document.getElementById('dmCmNoteReadonly');
+  if (LOCKED_VIEW === 'full') {
+    roBox.classList.add('hidden-el');
+    document.getElementById('dmNoteInput').value = x.cmNote || '';
+  } else {
+    if (x.cmNote) {
+      roBox.innerHTML = `<strong>💬 City Manager Note:</strong> ${escHtml(x.cmNote)}`;
+      roBox.classList.remove('hidden-el');
+    } else {
+      roBox.classList.add('hidden-el');
+    }
+  }
+
+  document.getElementById('detailModal').classList.add('open');
+
+  // Continuous 0..100 linear X-axis plotting exact current elapsed date!
+  const curvePts = CURVE_X.map((cx, i) => ({ x: cx, y: x.curve[i] ?? cx }));
+  const curPt = (x.actPct !== null && isFinite(x.actPct)) ? [{ x: +ELAPSED_PCT.toFixed(1), y: +x.actPct.toFixed(1) }] : [];
+
+  destroyChart('chartDetailCurve');
+  CHARTS.chartDetailCurve = new Chart(document.getElementById('chartDetailCurve'), {
+    type: 'line',
+    data: {
+      datasets: [
+        {
+          label: 'Expected Cumulative %',
+          data: curvePts,
+          borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.1)',
+          fill: true, tension: 0.2, pointRadius: 2.5
+        },
+        {
+          label: `Current YTD (${formatPrettyDate(DATA.meta.reportDate)})`,
+          data: curPt,
+          borderColor: '#dc2626', backgroundColor: '#dc2626',
+          pointRadius: 7, pointHoverRadius: 9, showLine: false
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        x: {
+          type: 'linear', min: 0, max: 100,
+          afterBuildTicks: axis => { axis.ticks = MONTH_TICKS.map(t => ({ value: t.v })); },
+          ticks: {
+            callback: v => {
+              const m = MONTH_TICKS.find(t => Math.abs(t.v - v) < 1);
+              return m ? m.l : '';
+            }
+          }
+        },
+        y: { min: 0, suggestedMax: 100, ticks: { callback: v => v + '%' } }
+      },
+      plugins: {
+        tooltip: {
+          callbacks: {
+            title: items => items[0] ? `${items[0].parsed.x.toFixed(1)}% of Fiscal Year` : '',
+            label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}%`
+          }
+        }
+      }
+    }
+  });
+
+  destroyChart('chartDetailHist');
+  const hLabels = x.hist ? ['FY22', 'FY23', 'FY24', 'FY25', 'FY26', 'FY27 Bud', 'FY27 YTD'] : ['FY26 Act', 'FY27 Bud', 'FY27 YTD'];
+  const hData = x.hist ? [...x.hist, x.bud, x.ytd] : [x.fy26, x.bud, x.ytd];
+  const hColors = x.hist
+    ? ['#94a3b8','#94a3b8','#94a3b8','#94a3b8','#64748b','#2563eb','#0d9488']
+    : ['#64748b','#2563eb','#0d9488'];
+  CHARTS.chartDetailHist = new Chart(document.getElementById('chartDetailHist'), {
+    type: 'bar',
+    data: { labels: hLabels, datasets: [{ label: 'Amount ($)', data: hData, backgroundColor: hColors, borderRadius: 4 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { ticks: { callback: v => '$' + (Math.abs(v) >= 1000 ? (v/1000).toFixed(0)+'k' : v) } } }
+    }
+  });
+}
+
+function saveCurrentLineNote() {
+  if (!ACTIVE_DETAIL_GL) return;
+  const val = document.getElementById('dmNoteInput').value.trim();
+  if (!DATA.notes) DATA.notes = {};
+  if (val) DATA.notes[ACTIVE_DETAIL_GL] = val;
+  else delete DATA.notes[ACTIVE_DETAIL_GL];
+  HAS_UNSAVED = true;
+  document.getElementById('liveBannerText').textContent = `Saved City Manager note for ${ACTIVE_DETAIL_GL}. Export or Publish All 3 to update live links.`;
+  renderAll();
+  closeDetailModal();
+}
+
+function closeDetailModal() { document.getElementById('detailModal').classList.remove('open'); }
+
+// Tabs
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+}
+document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+// Bulletproof BS&A Excel Parser (Year-Matched Columns + Confirmation Step)
+function openUploadModal() {
+  cancelPendingUpload();
+  document.getElementById('uploadStatus').innerHTML = '';
+  document.getElementById('uploadModal').classList.add('open');
+}
+function closeUploadModal() { document.getElementById('uploadModal').classList.remove('open'); }
+function cancelPendingUpload() {
+  PENDING_UPLOAD = null;
+  document.getElementById('uploadPreview').classList.add('hidden-el');
+  document.getElementById('fileInput').value = '';
+}
+
+const dz = document.getElementById('dropzone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('dragover');
+  if (e.dataTransfer.files.length) processUploadedFile(e.dataTransfer.files[0]);
+});
+function handleFileSelect(e) { if (e.target.files.length) processUploadedFile(e.target.files[0]); }
+
+function parseNum(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  if (typeof v === 'number') return Math.round(v);
+  let s = String(v).trim().replace(/[$,\s]/g, '');
+  if (s.startsWith('(') && s.endsWith(')')) s = '-' + s.slice(1, -1);
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : Math.round(n);
+}
+
+function fallbackCurveKey(gl) {
+  if (DATA.seasonalityMap && DATA.seasonalityMap[gl]) return DATA.seasonalityMap[gl];
+  const obj = gl.split('-')[2] || '';
+  if (obj.startsWith('699.') || obj.startsWith('995.') || obj.startsWith('627.') || obj.startsWith('827.')) return 'lump_jul1';
+  if (obj.startsWith('970.')) return 'lump_capital';
+  if (obj.startsWith('991.') || obj.startsWith('992.') || obj.startsWith('994.')) return 'lump_debt';
+  return 'linear';
+}
+
+function processUploadedFile(file) {
+  const statusEl = document.getElementById('uploadStatus');
+  statusEl.textContent = `Inspecting ${file.name}...`;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+
+      // Detect Report Date from Row 0 or Filename
+      let repDate = DATA.meta.reportDate;
+      const r0 = String(rows[0]?.[0] || '');
+      const m1 = r0.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      const m2 = file.name.match(/(\d{4})[.\-_](\d{2})[.\-_](\d{2})/);
+      if (m1) repDate = `${m1[3]}-${m1[1].padStart(2,'0')}-${m1[2].padStart(2,'0')}`;
+      else if (m2) repDate = `${m2[1]}-${m2[2]}-${m2[3]}`;
+
+      // Robust fiscal-year column detection (works regardless of column ordering!)
+      let headerRowIdx = -1;
+      for (let i = 0; i < Math.min(12, rows.length); i++) {
+        if (rows[i].some(c => String(c).toUpperCase().includes('GL NUMBER'))) { headerRowIdx = i; break; }
+      }
+      if (headerRowIdx < 0) throw new Error('Could not find "GL NUMBER" header row.');
+
+      const colDescs = [];
+      for (let c = 2; c < Math.min(10, (rows[headerRowIdx] || []).length + 4); c++) {
+        const parts = [rows[headerRowIdx-2]?.[c], rows[headerRowIdx-1]?.[c], rows[headerRowIdx]?.[c]]
+          .map(x => String(x || '').trim()).filter(Boolean);
+        const txt = parts.join(' ').toUpperCase();
+        const ym = txt.match(/(20\d{2})-(\d{2})/);
+        const fyEndYr = ym ? parseInt('20' + ym[2], 10) : null;
+        colDescs.push({ col: c, txt, fyEndYr });
+      }
+
+      // Find Amended Budget column -> determines the report's primary Fiscal Year!
+      let budColObj = colDescs.find(x => x.txt.includes('AMENDED') && x.txt.includes('BUDGET'))
+                   || colDescs.find(x => x.txt.includes('APPROVED') && x.txt.includes('BUDGET'));
+      const colBud = budColObj ? budColObj.col : 4;
+      const targetFyEnd = (budColObj && budColObj.fyEndYr) || (new Date(repDate + 'T12:00:00').getMonth() >= 6 ? new Date(repDate + 'T12:00:00').getFullYear() + 1 : new Date(repDate + 'T12:00:00').getFullYear());
+
+      // Match Current Year Activity vs Prior Year Activity explicitly by Fiscal Year!
+      const actCols = colDescs.filter(x => x.txt.includes('ACTIVITY'));
+      let ytdColObj = actCols.find(x => x.fyEndYr === targetFyEnd);
+      let priorColObj = actCols.find(x => x.fyEndYr === targetFyEnd - 1);
+      const colYtd = ytdColObj ? ytdColObj.col : 5;
+      const colPrior = priorColObj ? priorColObj.col : 2;
+
+      const fyStart = `${targetFyEnd - 1}-07-01`;
+      const fyEnd = `${targetFyEnd}-06-30`;
+      const fyLabel = `FY${String(targetFyEnd).slice(2)}`;
+
+      // If report date falls after FY end (e.g., July closeout report for prior FY), cap suggested date to Jun 30
+      if (repDate > fyEnd) repDate = fyEnd;
+
+      const SKIP_FUNDS = new Set(['701', '737', '960', '998', '212']);
+      let curFund = '101', curFundName = 'General Fund', curDept = '000', curDeptName = 'Revenues', curType = 'rev';
+      const newLines = [];
+      const newFunds = JSON.parse(JSON.stringify(DATA.funds));
+      const oldHistMap = {};
+      INITIAL_DATA.lines.forEach(l => { if (l.hist) oldHistMap[l.gl] = l.hist; });
+
+      for (let i = headerRowIdx + 1; i < rows.length; i++) {
+        const c0 = String(rows[i][0] || '').trim();
+        const c1 = String(rows[i][1] || '').trim();
+        if (!c0 && !c1) continue;
+
+        const fm = c0.match(/^Fund\s+(\d+)\s*-\s*(.+)$/i);
+        if (fm) {
+          curFund = fm[1]; curFundName = fm[2].trim();
+          if (!SKIP_FUNDS.has(curFund) && !newFunds[curFund]) {
+            newFunds[curFund] = { name: curFundName, beg_fb: 0, category: 'Other', group: 'Other' };
+          }
+          continue;
+        }
+        if (/^ESTIMATED REVENUES/i.test(c0)) { curType = 'rev'; continue; }
+        if (/^APPROPRIATIONS/i.test(c0)) { curType = 'exp'; continue; }
+        const dm = c0.match(/^Dept\s+(\d+)\s*-\s*(.*)$/i);
+        if (dm) {
+          curDept = dm[1];
+          curDeptName = (dm[2] || (curType === 'rev' ? 'Revenues' : 'Dept ' + dm[1])).trim();
+          continue;
+        }
+        if (/^BEGINNING FUND BALANCE$/i.test(c0) && !SKIP_FUNDS.has(curFund) && newFunds[curFund]) {
+          const bfb = parseNum(rows[i][3] || rows[i][colBud] || rows[i][2]);
+          if (bfb) newFunds[curFund].beg_fb = bfb;
+          continue;
+        }
+        if (/^\d{3}-\d{3}-\d{3}\.\d{3}$/.test(c0)) {
+          if (SKIP_FUNDS.has(curFund)) continue;
+          const fy26 = parseNum(rows[i][colPrior]);
+          const bud = parseNum(rows[i][colBud]);
+          const ytd = parseNum(rows[i][colYtd]);
+          if (fy26 === 0 && bud === 0 && ytd === 0) continue;
+          newLines.push({
+            gl: c0, desc: c1, fund: curFund,
+            fundName: (newFunds[curFund] && newFunds[curFund].name) || curFundName,
+            dept: curDept, deptName: curType === 'rev' ? 'Revenues' : curDeptName,
+            type: curType, fy26, bud, ytd,
+            curveKey: fallbackCurveKey(c0),
+            hist: oldHistMap[c0] || null
+          });
+        }
+      }
+
+      if (newLines.length < 20) throw new Error('Could not find BS&A GL rows in this file.');
+
+      PENDING_UPLOAD = {
+        fileName: file.name, fyLabel, fyStart, fyEnd, repDate,
+        funds: newFunds, lines: newLines
+      };
+
+      const colLetter = idx => String.fromCharCode(65 + idx);
+      document.getElementById('uploadPreviewDetails').innerHTML = `
+        <strong>File:</strong> ${escHtml(file.name)} (${newLines.length} active GL lines)<br/>
+        <strong>Detected Fiscal Year:</strong> ${fyLabel} (${fyStart} to ${fyEnd})<br/>
+        <strong>Matched Columns:</strong> Prior Yr Actual = <code>Col ${colLetter(colPrior)}</code> · Amended Budget = <code>Col ${colLetter(colBud)}</code> · Current YTD = <code>Col ${colLetter(colYtd)}</code>
+      `;
+      document.getElementById('confirmReportDate').value = repDate;
+      document.getElementById('uploadPreview').classList.remove('hidden-el');
+      statusEl.innerHTML = '<span style="color:var(--green);font-weight:600;">✓ File parsed cleanly — verify date below and click Apply.</span>';
+    } catch (err) {
+      statusEl.innerHTML = `<span style="color:var(--red);font-weight:600;">Error: ${escHtml(err.message)}</span>`;
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function applyPendingUpload() {
+  if (!PENDING_UPLOAD) return;
+  const chosenDate = document.getElementById('confirmReportDate').value || PENDING_UPLOAD.repDate;
+  DATA = {
+    ...DATA,
+    meta: {
+      ...DATA.meta,
+      fiscalYear: PENDING_UPLOAD.fyLabel,
+      fyStart: PENDING_UPLOAD.fyStart,
+      fyEnd: PENDING_UPLOAD.fyEnd,
+      reportDate: chosenDate,
+      sourceFile: PENDING_UPLOAD.fileName
+    },
+    funds: PENDING_UPLOAD.funds,
+    lines: PENDING_UPLOAD.lines
+  };
+  HAS_UNSAVED = true;
+  document.getElementById('liveBannerText').textContent = `Loaded "${PENDING_UPLOAD.fileName}" (${PENDING_UPLOAD.lines.length} lines as of ${formatPrettyDate(chosenDate)}). Ready to Export or Publish All 3.`;
+  PENDING_UPLOAD = null;
+  closeUploadModal();
+  renderAll();
+}
+
+function resetToEmbedded() {
+  DATA = JSON.parse(JSON.stringify(INITIAL_DATA));
+  HAS_UNSAVED = false;
+  renderAll();
+}
+
+// Data Isolation Filter + Pristine HTML Builder (Safe Callback Replacement!)
+function filterDataForView(fullData, view) {
+  if (view === 'full') return fullData;
+  const out = {
+    meta: { ...fullData.meta },
+    funds: {},
+    curves: {},
+    seasonalityMap: {},
+    lines: [],
+    notes: {}
+  };
+  if (view === 'police') {
+    const keepGls = new Set(['101-000-656.000', '101-000-657.000']);
+    out.lines = fullData.lines.filter(l => (l.fund === '101' && l.dept === '301') || keepGls.has(l.gl));
+    if (fullData.funds['101']) out.funds['101'] = fullData.funds['101'];
+  } else if (view === 'recreation') {
+    const keepRev = new Set(['101-000-653.000', '101-000-651.208', '101-000-667.000']);
+    out.lines = fullData.lines.filter(l => (l.fund === '101' && l.dept === '750') || keepRev.has(l.gl) || l.fund === '251');
+    if (fullData.funds['101']) out.funds['101'] = fullData.funds['101'];
+    if (fullData.funds['251']) out.funds['251'] = fullData.funds['251'];
+  }
+  const usedCurves = new Set(['linear']);
+  out.lines.forEach(l => {
+    usedCurves.add(l.curveKey);
+    if (fullData.seasonalityMap && fullData.seasonalityMap[l.gl]) out.seasonalityMap[l.gl] = fullData.seasonalityMap[l.gl];
+    if (fullData.notes && fullData.notes[l.gl]) out.notes[l.gl] = fullData.notes[l.gl];
+  });
+  usedCurves.forEach(ck => { if (fullData.curves[ck]) out.curves[ck] = fullData.curves[ck]; });
+  return out;
+}
+
+function buildHtmlForView(targetView) {
+  const payload = filterDataForView(DATA, targetView);
+  const viewRe = /\/\*__VIEW_START__\*\/[\s\S]*?\/\*__VIEW_END__\*\//;
+  const dataRe = /\/\*__DATA_START__\*\/[\s\S]*?\/\*__DATA_END__\*\//;
+  let html = PRISTINE_HTML;
+  // Callback functions prevent $& / $$ replacement corruption!
+  html = html.replace(viewRe, () => '/*__VIEW_START__*/' + JSON.stringify(targetView) + '/*__VIEW_END__*/');
+  html = html.replace(dataRe, () => '/*__DATA_START__*/' + JSON.stringify(payload) + '/*__DATA_END__*/');
+  return html;
+}
+
+function triggerDownload(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+
+function downloadSingleView(view, filename) {
+  const html = buildHtmlForView(view);
+  triggerDownload(new Blob([html], { type: 'text/html;charset=utf-8' }), filename);
+}
+
+async function downloadAllZip() {
+  if (typeof JSZip === 'undefined') {
+    alert('ZIP library did not load (offline?). Downloading the 3 individual HTML files instead.');
+    downloadSingleView('full', 'commission-index.html');
+    downloadSingleView('police', 'police-index.html');
+    downloadSingleView('recreation', 'recreation-index.html');
+    return;
+  }
+  const zip = new JSZip();
+  zip.file('commission/index.html', buildHtmlForView('full'));
+  zip.file('police/index.html', buildHtmlForView('police'));
+  zip.file('recreation/index.html', buildHtmlForView('recreation'));
+  const blob = await zip.generateAsync({ type: 'blob' });
+  triggerDownload(blob, `pleasant-ridge-dashboards-${DATA.meta.reportDate}.zip`);
+}
+
+// Export Modal & 1-Click GitHub Publisher (Token stored strictly in browser localStorage!)
+function openExportModal() {
+  loadGhSettings();
+  document.getElementById('ghPublishStatus').innerHTML = '';
+  document.getElementById('exportModal').classList.add('open');
+}
+function closeExportModal() { document.getElementById('exportModal').classList.remove('open'); }
+
+function loadGhSettings() {
+  try {
+    const s = JSON.parse(localStorage.getItem('pr_gh_pub_cfg') || '{}');
+    if (s.owner) document.getElementById('ghOwner').value = s.owner;
+    if (s.repoFull) document.getElementById('ghRepoFull').value = s.repoFull;
+    if (s.repoPolice) document.getElementById('ghRepoPolice').value = s.repoPolice;
+    if (s.repoRec) document.getElementById('ghRepoRec').value = s.repoRec;
+    if (s.token) document.getElementById('ghToken').value = s.token;
+  } catch (e) {}
+}
+
+function saveGhSettings() {
+  const cfg = {
+    owner: document.getElementById('ghOwner').value.trim(),
+    repoFull: document.getElementById('ghRepoFull').value.trim(),
+    repoPolice: document.getElementById('ghRepoPolice').value.trim(),
+    repoRec: document.getElementById('ghRepoRec').value.trim(),
+    token: document.getElementById('ghToken').value.trim()
+  };
+  localStorage.setItem('pr_gh_pub_cfg', JSON.stringify(cfg));
+  document.getElementById('ghPublishStatus').innerHTML = '<span style="color:var(--green);font-size:12.5px;font-weight:600;">✓ Settings saved locally in this browser only.</span>';
+}
+
+function clearGhToken() {
+  document.getElementById('ghToken').value = '';
+  saveGhSettings();
+}
+
+function toBase64Utf8(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 8192) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  }
+  return btoa(bin);
+}
+
+async function pushFileToRepo(owner, repo, token, htmlContent, commitMsg) {
+  const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/index.html`;
+  const headers = {
+    'Authorization': `Bearer ${token}`,
+    'Accept': 'application/vnd.github+json',
+    'Content-Type': 'application/json'
+  };
+  let sha = null;
+  const getRes = await fetch(apiUrl, { headers });
+  if (getRes.ok) {
+    const j = await getRes.json();
+    sha = j.sha;
+  } else if (getRes.status !== 404) {
+    const errTxt = await getRes.text();
+    throw new Error(`HTTP ${getRes.status}: ${errTxt.slice(0, 120)}`);
+  }
+  const body = { message: commitMsg, content: toBase64Utf8(htmlContent) };
+  if (sha) body.sha = sha;
+  const putRes = await fetch(apiUrl, { method: 'PUT', headers, body: JSON.stringify(body) });
+  if (!putRes.ok) {
+    const errTxt = await putRes.text();
+    throw new Error(`HTTP ${putRes.status}: ${errTxt.slice(0, 140)}`);
+  }
+  return `https://${owner}.github.io/${repo}/`;
+}
+
+async function publishAllToGitHub() {
+  const owner = document.getElementById('ghOwner').value.trim();
+  const token = document.getElementById('ghToken').value.trim();
+  const targets = [
+    { label: 'Commission (Full)', view: 'full', repo: document.getElementById('ghRepoFull').value.trim() },
+    { label: 'Police (Dept 301 + Fines)', view: 'police', repo: document.getElementById('ghRepoPolice').value.trim() },
+    { label: 'Recreation & Pool', view: 'recreation', repo: document.getElementById('ghRepoRec').value.trim() }
+  ].filter(t => t.repo);
+
+  const statusDiv = document.getElementById('ghPublishStatus');
+  if (!owner || !token) {
+    statusDiv.innerHTML = '<span style="color:var(--red);font-weight:600;font-size:12.5px;">Please enter your GitHub Username and Personal Access Token first.</span>';
+    return;
+  }
+  saveGhSettings();
+  const btn = document.getElementById('btnPublishGh');
+  btn.disabled = true;
+  const commitMsg = `Update ${DATA.meta.fiscalYear} budget dashboard (${DATA.meta.reportDate})`;
+  const rows = targets.map(t => ({ ...t, state: '⏳ Publishing...' }));
+  const drawStatus = () => {
+    statusDiv.innerHTML = rows.map(r => `<div class="pub-status-row"><strong>${r.label} (<code>${escHtml(r.repo)}</code>)</strong><span>${r.state}</span></div>`).join('');
+  };
+  drawStatus();
+
+  for (let i = 0; i < rows.length; i++) {
+    try {
+      const liveUrl = await pushFileToRepo(owner, rows[i].repo, token, buildHtmlForView(rows[i].view), commitMsg);
+      rows[i].state = `<span style="color:var(--green);font-weight:700;">✓ Pushed!</span> <a href="${liveUrl}" target="_blank" style="color:var(--accent);">Open ↗</a>`;
+    } catch (e) {
+      rows[i].state = `<span style="color:var(--red);font-weight:600;">✗ ${escHtml(e.message)}</span>`;
+    }
+    drawStatus();
+  }
+  btn.disabled = false;
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  // Capture pristine untouched DOM BEFORE renderAll() mutates anything!
+  PRISTINE_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+  renderAll();
+});
+</script>
+</body>
+</html>
